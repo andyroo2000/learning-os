@@ -16,51 +16,7 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
 {
     public function test_it_builds_balanced_recognition_and_production_drills_from_safe_enhancements(): void
     {
-        $response = [
-            'items' => [[
-                'cardId' => 'card-1',
-                'englishCue' => 'prices',
-                'anchor' => [
-                    'japanese' => 'この町は物価が高いです。',
-                    'reading' => 'この町[まち]は物価[ぶっか]が高[たか]いです。',
-                    'english' => 'The cost of living is high in this town.',
-                ],
-                'grammarSubstitutions' => [
-                    [
-                        'japanese' => '東京は物価が高いです。',
-                        'reading' => 'Tokyo wa bukka ga takai desu.',
-                        'english' => 'Prices are high in Tokyo.',
-                    ],
-                    [
-                        'japanese' => '大阪は物価が安いです。',
-                        'reading' => '大阪[おおさか]は物価[ぶっか]が安[やす]いです。',
-                        'english' => 'Prices are low in Osaka.',
-                    ],
-                    [
-                        'japanese' => '京都は家賃が高いです。',
-                        'reading' => '京都[きょうと]は家賃[やちん]が高[たか]いです。',
-                        'english' => 'Rent is high in Kyoto.',
-                    ],
-                ],
-                'formTransforms' => [
-                    [
-                        'japanese' => '物価が高くなりました。',
-                        'reading' => '物価[ぶっか]が高[たか]くなりました。',
-                        'english' => 'The cost of living became high.',
-                    ],
-                    [
-                        'japanese' => '物価が下がりませんでした。',
-                        'english' => 'The cost of living did not go down.',
-                    ],
-                    [
-                        'japanese' => '物価は高くありません。',
-                        'reading' => '物価[ぶっか]は高[たか]くありません。',
-                        'english' => 'The cost of living is not high.',
-                    ],
-                ],
-            ]],
-        ];
-        $generator = $this->generatorReturning($response, function (
+        $generator = $this->generatorReturning($this->balancedEnhancementResponse(), function (
             string $system,
             string $prompt,
             ?string $model,
@@ -81,7 +37,7 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
         ]);
 
         $result = $generator->generate(
-            [$this->atom(english: '物の値段')],
+            [$this->atom(['english' => '物の値段'])],
             'fishaudio:english',
             'ja-JP-Wavenet-C',
         );
@@ -106,15 +62,59 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
             'fallbackPromptCount' => 0,
             'missingCueCount' => 0,
             'totalPromptCount' => 5,
-            'unitCount' => 78,
-            'l2UnitCount' => 20,
-            'l2UnitsWithReadingCount' => 20,
+            'unitCount' => 88,
+            'l2UnitCount' => 25,
+            'l2UnitsWithReadingCount' => 25,
             'l2UnitsMissingReadingCount' => 0,
             'targetDurationMinutes' => 30,
             'availablePromptCount' => 5,
-            'estimatedDurationSeconds' => 191,
+            'estimatedDurationSeconds' => 213,
             'durationContentExhausted' => true,
         ], $result->metadata);
+    }
+
+    #[DataProvider('recognitionResponses')]
+    public function test_recognition_repeats_japanese_after_the_english_answer(array $response): void
+    {
+        $result = $this->generatorReturning($response)->generate(
+            [$this->atom()],
+            'fishaudio:english',
+            'ja-JP-Wavenet-C',
+        );
+        $spoken = collect($result->scriptUnits())
+            ->skipUntil(fn (array $unit): bool => $unit['type'] === 'marker'
+                && str_starts_with($unit['label'], 'Recognition: '))
+            ->whereIn('type', ['L2', 'narration_L1'])
+            ->values();
+
+        $this->assertSame(['L2', 'L2', 'narration_L1', 'L2'], $spoken->take(4)->pluck('type')->all());
+        $japanese = $spoken->first();
+        $this->assertSame($japanese['text'], $spoken[1]['text']);
+        $this->assertSame($japanese['text'], $spoken[3]['text']);
+        $this->assertSame($japanese['reading'], $spoken[3]['reading']);
+        $this->assertSame($japanese['translation'], $spoken[2]['text']);
+        $this->assertSame($japanese['translation'], $spoken[3]['translation']);
+        $this->assertSame(1.0, $spoken[3]['speed']);
+        $this->assertSame('fishaudio:english', $spoken[2]['voiceId']);
+        // The production section still asks in English before two Japanese readings.
+        $this->assertSame('How do you say "'.$spoken[2]['text'].'"?', $spoken[5]['text']);
+        $this->assertSame(['narration_L1', 'L2', 'L2'], $spoken->slice(5, 3)->pluck('type')->all());
+    }
+
+    public static function recognitionResponses(): array
+    {
+        return [
+            'fallback' => [['items' => []]],
+            'enhanced' => [['items' => [[
+                'cardId' => 'card-1',
+                'englishCue' => 'prices',
+                'anchor' => [
+                    'japanese' => '物価が高いです。',
+                    'reading' => '物価[ぶっか]が高[たか]いです。',
+                    'english' => 'Prices are high.',
+                ],
+            ]]]],
+        ];
     }
 
     public function test_one_failed_enhancement_batch_does_not_erase_other_batches(): void
@@ -140,12 +140,12 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
             ->ordered()
             ->andThrow(new RuntimeException('provider detail must stay internal'));
 
-        $atoms = collect(range(1, 6))->map(fn (int $index): DailyAudioLearningAtom => $this->atom(
-            cardId: "card-{$index}",
-            targetText: $index === 1 ? '勝つ' : "ことば{$index}",
-            english: $index === 1 ? 'to win' : "word {$index}",
-            reading: null,
-        ));
+        $atoms = collect(range(1, 6))->map(fn (int $index): DailyAudioLearningAtom => $this->atom([
+            'cardId' => "card-{$index}",
+            'targetText' => $index === 1 ? '勝つ' : "ことば{$index}",
+            'english' => $index === 1 ? 'to win' : "word {$index}",
+            'reading' => null,
+        ]));
 
         $result = (new DailyAudioDrillScriptGenerator($openAi))->generate(
             $atoms,
@@ -184,11 +184,11 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
         ]);
 
         $result = $generator->generate(
-            [$this->atom(
-                targetText: '食べる',
-                reading: '食[た]べる',
-                english: '食べるto eat',
-            )],
+            [$this->atom([
+                'targetText' => '食べる',
+                'reading' => '食[た]べる',
+                'english' => '食べるto eat',
+            ])],
             'fishaudio:english',
             'ja-JP-Wavenet-C',
         );
@@ -265,15 +265,15 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
 
         $result = $generator->generate(
             [
-                $this->atom(cardId: 'card-1'),
-                $this->atom(cardId: 'card-2'),
+                $this->atom(['cardId' => 'card-1']),
+                $this->atom(['cardId' => 'card-2']),
             ],
             'fishaudio:english',
             'ja-JP-Wavenet-C',
         );
         $l2Units = collect($result->scriptUnits())->where('type', 'L2');
 
-        $this->assertCount(4, $l2Units);
+        $this->assertCount(5, $l2Units);
         $this->assertSame(
             ['北海道に行きました。'],
             $l2Units->pluck('text')->unique()->values()->all(),
@@ -291,12 +291,12 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
         $openAi->shouldReceive('generateJson')
             ->times(10)
             ->andReturn(json_encode(['items' => []], JSON_THROW_ON_ERROR));
-        $atoms = collect(range(1, 55))->map(fn (int $index): DailyAudioLearningAtom => $this->atom(
-            cardId: "card-{$index}",
-            targetText: "ことば{$index}",
-            english: "word {$index}",
-            reading: null,
-        ));
+        $atoms = collect(range(1, 55))->map(fn (int $index): DailyAudioLearningAtom => $this->atom([
+            'cardId' => "card-{$index}",
+            'targetText' => "ことば{$index}",
+            'english' => "word {$index}",
+            'reading' => null,
+        ]));
 
         $result = (new DailyAudioDrillScriptGenerator($openAi))->generate(
             $atoms,
@@ -318,14 +318,14 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
         $openAi->shouldReceive('generateJson')
             ->times(6)
             ->andReturn(json_encode(['items' => []], JSON_THROW_ON_ERROR));
-        $atoms = collect(range(1, 30))->map(fn (int $index): DailyAudioLearningAtom => $this->atom(
-            cardId: "card-{$index}",
-            targetText: "長い日本語の練習文を声に出して繰り返します{$index}",
-            english: "This is a deliberately longer English practice cue number {$index} for accurate audio timing",
-            reading: null,
-            exampleJp: "別の長い日本語の例文を使って時間を正確に見積もります{$index}",
-            exampleEn: "This second deliberately longer example sentence improves the duration estimate number {$index}",
-        ));
+        $atoms = collect(range(1, 30))->map(fn (int $index): DailyAudioLearningAtom => $this->atom([
+            'cardId' => "card-{$index}",
+            'targetText' => "長い日本語の練習文を声に出して繰り返します{$index}",
+            'english' => "This is a deliberately longer English practice cue number {$index} for accurate audio timing",
+            'reading' => null,
+            'exampleJp' => "別の長い日本語の例文を使って時間を正確に見積もります{$index}",
+            'exampleEn' => "This second deliberately longer example sentence improves the duration estimate number {$index}",
+        ]));
 
         $result = (new DailyAudioDrillScriptGenerator($openAi))->generate(
             $atoms,
@@ -362,7 +362,7 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
         $generator = $this->generatorReturning(['items' => []]);
 
         $result = $generator->generate(
-            [$this->atom(english: '食べるto eat', exampleEn: null)],
+            [$this->atom(['english' => '食べるto eat', 'exampleEn' => null])],
             'fishaudio:english',
             'ja-JP-Wavenet-C',
         );
@@ -401,6 +401,55 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
         DailyAudioScriptUnit::pause(0);
     }
 
+    /** @return array<string, mixed> */
+    private function balancedEnhancementResponse(): array
+    {
+        return [
+            'items' => [[
+                'cardId' => 'card-1',
+                'englishCue' => 'prices',
+                'anchor' => [
+                    'japanese' => 'この町は物価が高いです。',
+                    'reading' => 'この町[まち]は物価[ぶっか]が高[たか]いです。',
+                    'english' => 'The cost of living is high in this town.',
+                ],
+                'grammarSubstitutions' => [
+                    [
+                        'japanese' => '東京は物価が高いです。',
+                        'reading' => 'Tokyo wa bukka ga takai desu.',
+                        'english' => 'Prices are high in Tokyo.',
+                    ],
+                    [
+                        'japanese' => '大阪は物価が安いです。',
+                        'reading' => '大阪[おおさか]は物価[ぶっか]が安[やす]いです。',
+                        'english' => 'Prices are low in Osaka.',
+                    ],
+                    [
+                        'japanese' => '京都は家賃が高いです。',
+                        'reading' => '京都[きょうと]は家賃[やちん]が高[たか]いです。',
+                        'english' => 'Rent is high in Kyoto.',
+                    ],
+                ],
+                'formTransforms' => [
+                    [
+                        'japanese' => '物価が高くなりました。',
+                        'reading' => '物価[ぶっか]が高[たか]くなりました。',
+                        'english' => 'The cost of living became high.',
+                    ],
+                    [
+                        'japanese' => '物価が下がりませんでした。',
+                        'english' => 'The cost of living did not go down.',
+                    ],
+                    [
+                        'japanese' => '物価は高くありません。',
+                        'reading' => '物価[ぶっか]は高[たか]くありません。',
+                        'english' => 'The cost of living is not high.',
+                    ],
+                ],
+            ]],
+        ];
+    }
+
     /**
      * @param  array<string, mixed>  $response
      * @param  null|callable(string, string, ?string, ?string): bool  $assertRequest
@@ -422,24 +471,19 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
         return new DailyAudioDrillScriptGenerator($openAi);
     }
 
-    private function atom(
-        string $cardId = 'card-1',
-        string $targetText = '物価',
-        ?string $reading = '物価[ぶっか]',
-        string $english = 'prices',
-        ?string $exampleJp = null,
-        ?string $exampleEn = null,
-    ): DailyAudioLearningAtom {
-        return new DailyAudioLearningAtom(
-            cardId: $cardId,
-            cardType: 'recognition',
-            targetText: $targetText,
-            reading: $reading,
-            english: $english,
-            exampleJp: $exampleJp,
-            exampleEn: $exampleEn,
-            deckName: 'Japanese',
-            noteType: 'Core',
-        );
+    /** @param array{cardId?: string, targetText?: string, reading?: string|null, english?: string, exampleJp?: string|null, exampleEn?: string|null} $overrides */
+    private function atom(array $overrides = []): DailyAudioLearningAtom
+    {
+        return new DailyAudioLearningAtom(...array_replace([
+            'cardId' => 'card-1',
+            'cardType' => 'recognition',
+            'targetText' => '物価',
+            'reading' => '物価[ぶっか]',
+            'english' => 'prices',
+            'exampleJp' => null,
+            'exampleEn' => null,
+            'deckName' => 'Japanese',
+            'noteType' => 'Core',
+        ], $overrides));
     }
 }

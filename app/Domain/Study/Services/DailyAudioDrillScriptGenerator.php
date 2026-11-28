@@ -351,8 +351,8 @@ class DailyAudioDrillScriptGenerator
     }
 
     /**
-     * Recognition and production each speak the Japanese twice, speak one
-     * English line, and include two recall pauses plus their fixed pauses.
+     * Recognition speaks Japanese three times and production twice. Each
+     * includes one English line, one recall pause, and its fixed pauses.
      *
      * @param  array{label: string, japanese: string, reading: string|null, english: string, source: string}  $prompt
      */
@@ -365,10 +365,10 @@ class DailyAudioDrillScriptGenerator
         );
 
         return self::DURATION_ESTIMATE_MULTIPLIER * (
-            ($japaneseSeconds * 4)
+            ($japaneseSeconds * 5)
             + $englishSeconds
             + $productionPromptSeconds
-        ) + ($this->recallPauseSeconds($prompt['english']) * 2) + 6.75;
+        ) + ($this->recallPauseSeconds($prompt['english']) * 2) + 8.75;
     }
 
     /** @param Collection<int, DailyAudioScriptUnit> $units */
@@ -580,6 +580,14 @@ class DailyAudioDrillScriptGenerator
             ),
             DailyAudioScriptUnit::pause(1.25),
             DailyAudioScriptUnit::narration($prompt['english'], $voices->narrator),
+            DailyAudioScriptUnit::pause(2),
+            DailyAudioScriptUnit::targetLanguage(
+                $prompt['japanese'],
+                $prompt['reading'],
+                $prompt['english'],
+                $voices->speaker,
+                self::JAPANESE_SPEECH_SPEED,
+            ),
             DailyAudioScriptUnit::pause(2),
         );
     }

@@ -9,12 +9,15 @@ class PracticeAnswerCheck
 {
     public function accepts(array $exercise, string $answer): bool
     {
+        if (app(JevAnswerCheck::class)->accepts($exercise, $answer)) {
+            return true;
+        }
         $model = trim((string) config('journal.practice_check_model'));
         if ($model === '' || blank(config('services.openai.api_key'))) {
             return false;
         }
         try {
-            $result = PracticeRequest::send($this->payload($model, $exercise, $answer), 4);
+            $result = PracticeRequest::send($this->payload($model, $exercise, $answer), 2);
         } catch (Throwable $error) {
             report($error);
 

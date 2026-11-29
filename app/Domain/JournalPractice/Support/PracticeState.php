@@ -82,7 +82,7 @@ final class PracticeState
         return match ($action) {
             'select' => 'lesson',
             'next' => $state['phase'] === 'complete' ? null : 'lesson',
-            'answer' => 'feedback',
+            'answer' => (end($state['turns'])['kind'] ?? null) === 'question' ? 'answer_check' : 'feedback',
             'message' => 'message',
             default => null,
         };

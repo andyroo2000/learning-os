@@ -62,13 +62,13 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
             'fallbackPromptCount' => 0,
             'missingCueCount' => 0,
             'totalPromptCount' => 5,
-            'unitCount' => 140,
+            'unitCount' => 150,
             'l2UnitCount' => 30,
             'l2UnitsWithReadingCount' => 30,
             'l2UnitsMissingReadingCount' => 0,
             'targetDurationMinutes' => 30,
             'availablePromptCount' => 5,
-            'estimatedDurationSeconds' => 341,
+            'estimatedDurationSeconds' => 390,
             'durationContentExhausted' => true,
         ], $result->metadata);
     }
@@ -105,8 +105,8 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
         $this->assertSame(['narration_L1', 'L2', 'L2'], $spoken->slice(6, 3)->pluck('type')->all());
     }
 
-    #[DataProvider('recognitionResponses')]
-    public function test_bells_bracket_sections_and_items_without_shortening_recall(array $response): void
+    #[DataProvider('recognitionClockResponses')]
+    public function test_bells_and_clocks_bracket_sections_and_items(array $response, string $clockLabel): void
     {
         $result = $this->generatorReturning($response)->generate(
             [$this->atom()], 'fishaudio:english', 'ja-JP-Wavenet-C',
@@ -120,37 +120,51 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
 
         $this->assertSame([
             'narration_L1', 'pause:single-bell', 'pause:1',
-            'L2', 'pause:4', 'L2', 'pause:3', 'narration_L1', 'pause:4',
-            'L2', 'pause:2', 'L2', 'pause:2', 'pause:two-tone-chime', 'pause:2',
+            'L2', 'pause:0.25', 'pause:'.$clockLabel, 'pause:0.75',
+            'L2', 'pause:4', 'narration_L1', 'pause:4', 'L2', 'pause:3', 'L2', 'pause:2', 'pause:two-tone-chime', 'pause:2',
             'narration_L1', 'pause:single-bell', 'pause:1',
             'narration_L1', 'pause:0.35', 'pause:single-bell', 'pause:0.25',
-            'pause:thinking-clock', 'pause:0.75', 'L2', 'pause:2', 'L2', 'pause:0.35', 'pause:two-tone-chime', 'pause:0.65',
+            'pause:'.$clockLabel, 'pause:0.75', 'L2', 'pause:3', 'L2', 'pause:0.35', 'pause:two-tone-chime', 'pause:0.65',
             'narration_L1',
         ], $sequence);
     }
 
-    #[DataProvider('recallPauseExamples')]
-    public function test_first_to_second_japanese_pause_keeps_its_existing_timing(string $english, float $seconds): void
+    #[DataProvider('thinkingTimeExamples')]
+    public function test_both_sections_scale_thinking_time_with_the_prompt(string $english, string $label, float $seconds): void
     {
         $result = $this->generatorReturning(['items' => []])->generate(
             [$this->atom(['english' => $english])], 'fishaudio:english', 'ja-JP-Wavenet-C',
         );
-        $recognition = collect($result->scriptUnits())
-            ->skipUntil(fn (array $unit): bool => $unit['type'] === 'L2')
+        $clocks = collect($result->scriptUnits())
+            ->filter(fn (array $unit): bool => str_starts_with($unit['label'] ?? '', 'thinking-clock'))
             ->values();
 
-        $this->assertSame('pause', $recognition[1]['type']);
-        $this->assertSame($seconds, $recognition[1]['seconds']);
-        $this->assertSame('L2', $recognition[2]['type']);
+        $this->assertCount(2, $clocks);
+        foreach ($clocks as $clock) {
+            $this->assertSame(['type' => 'pause', 'label' => $label, 'seconds' => $seconds], $clock);
+        }
     }
 
-    public static function recallPauseExamples(): array
+    public static function thinkingTimeExamples(): array
     {
         return [
-            'short word' => ['prices', 4.0],
-            'short sentence' => ['The cost of living is high here.', 5.5],
-            'medium sentence' => ['The cost of living in this town has become much higher.', 7.0],
-            'long sentence' => ['The cost of living in this town has become much higher, so I am thinking about moving somewhere else.', 9.0],
+            'single word' => ['prices', 'thinking-clock-word', 6.03],
+            'two words' => ['living costs', 'thinking-clock-phrase', 8.05],
+            'five words' => ['Living costs are high here.', 'thinking-clock-phrase', 8.05],
+            'six words' => ['The living costs are high here.', 'thinking-clock-sentence', 12.04],
+            'twelve words' => ['The cost of living in this town has become much higher recently.', 'thinking-clock-sentence', 12.04],
+            'thirteen words' => ['The cost of living in this town has become so much higher recently.', 'thinking-clock-long-sentence', 16.04],
+            'mixed whitespace' => ["  living\t costs\n", 'thinking-clock-phrase', 8.05],
+        ];
+    }
+
+    public static function recognitionClockResponses(): array
+    {
+        $responses = self::recognitionResponses();
+
+        return [
+            'fallback word' => [$responses['fallback'][0], 'thinking-clock-word'],
+            'enhanced sentence' => [$responses['enhanced'][0], 'thinking-clock-phrase'],
         ];
     }
 
@@ -392,7 +406,9 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
         $this->assertEqualsWithDelta(
             $targetDurationMinutes * 60,
             $result->metadata['estimatedDurationSeconds'],
-            45,
+            // A complete pair with two long thinking windows now takes about 110 seconds.
+            // The nearest whole prompt can therefore land almost a minute from the target.
+            60,
         );
         $this->assertFalse($result->metadata['durationContentExhausted']);
         $this->assertLessThan(

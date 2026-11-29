@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Audio\AudioCue;
 use Symfony\Component\Process\Process;
 
 require __DIR__.'/../vendor/autoload.php';
@@ -23,17 +24,27 @@ function prepareThinkingClock(string $cueDirectory): void
             throw new RuntimeException('Thinking clock source checksum does not match the approved recording.');
         }
 
-        // Preserve audition 2's ten-second mono mix, volume, and short boundary fades.
-        $encode = new Process([
-            'ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', $downloadPath,
-            '-af', 'aformat=sample_rates=44100:channel_layouts=mono,atrim=duration=10,volume=1.2718487,afade=t=in:d=0.02,afade=t=out:st=9.98:d=0.02',
-            '-ac', '2', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', '128k',
-            $cueDirectory.'/thinking-clock.mp3',
-        ]);
-        $encode->mustRun();
+        foreach (AudioCue::cases() as $cue) {
+            if (str_starts_with($cue->value, 'thinking-clock')) {
+                // Cue metadata includes MP3 padding; content lengths are whole seconds.
+                encodeThinkingClock($downloadPath, $cueDirectory.'/'.$cue->value.'.mp3', (int) round($cue->durationSeconds()));
+            }
+        }
     } finally {
         unlink($downloadPath);
     }
+}
+
+function encodeThinkingClock(string $sourcePath, string $outputPath, int $seconds): void
+{
+    // This gain preserves audition 2's level for the checksum-pinned source.
+    $fadeStart = number_format($seconds - 0.02, 2, '.', '');
+    $encode = new Process([
+        'ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', $sourcePath,
+        '-af', "aformat=sample_rates=44100:channel_layouts=mono,atrim=duration={$seconds},volume=1.2718487,afade=t=in:d=0.02,afade=t=out:st={$fadeStart}:d=0.02",
+        '-ac', '2', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', '128k', $outputPath,
+    ]);
+    $encode->mustRun();
 }
 
 prepareThinkingClock(__DIR__.'/../resources/audio/cues');

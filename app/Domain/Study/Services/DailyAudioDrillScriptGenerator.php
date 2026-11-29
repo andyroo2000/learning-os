@@ -571,7 +571,9 @@ class DailyAudioDrillScriptGenerator
                 $voices->speaker,
                 self::JAPANESE_SPEECH_SPEED,
             ),
-            DailyAudioScriptUnit::pause($this->recallPauseSeconds($prompt['english'])),
+            DailyAudioScriptUnit::pause(0.25),
+            new AudioCueUnit($this->thinkingClock($prompt['english'])),
+            DailyAudioScriptUnit::pause(0.75),
             DailyAudioScriptUnit::targetLanguage(
                 $prompt['japanese'],
                 $prompt['reading'],
@@ -579,7 +581,7 @@ class DailyAudioDrillScriptGenerator
                 $voices->speaker,
                 self::JAPANESE_SPEECH_SPEED,
             ),
-            DailyAudioScriptUnit::pause(3),
+            DailyAudioScriptUnit::pause(4),
             DailyAudioScriptUnit::narration($prompt['english'], $voices->narrator),
             DailyAudioScriptUnit::pause(4),
             DailyAudioScriptUnit::targetLanguage(
@@ -589,7 +591,7 @@ class DailyAudioDrillScriptGenerator
                 $voices->speaker,
                 self::JAPANESE_SPEECH_SPEED,
             ),
-            DailyAudioScriptUnit::pause(2),
+            DailyAudioScriptUnit::pause(3),
             DailyAudioScriptUnit::targetLanguage(
                 $prompt['japanese'],
                 $prompt['reading'],
@@ -621,7 +623,7 @@ class DailyAudioDrillScriptGenerator
             DailyAudioScriptUnit::pause(0.35),
             new AudioCueUnit(AudioCue::SingleBell),
             DailyAudioScriptUnit::pause(0.25),
-            new AudioCueUnit(AudioCue::ThinkingClock),
+            new AudioCueUnit($this->thinkingClock($prompt['english'])),
             DailyAudioScriptUnit::pause(0.75),
             DailyAudioScriptUnit::targetLanguage(
                 $prompt['japanese'],
@@ -630,7 +632,7 @@ class DailyAudioDrillScriptGenerator
                 $voices->speaker,
                 self::JAPANESE_SPEECH_SPEED,
             ),
-            DailyAudioScriptUnit::pause(2),
+            DailyAudioScriptUnit::pause(3),
             DailyAudioScriptUnit::targetLanguage(
                 $prompt['japanese'],
                 $prompt['reading'],
@@ -644,15 +646,16 @@ class DailyAudioDrillScriptGenerator
         );
     }
 
-    private function recallPauseSeconds(string $text): float
+    private function thinkingClock(string $text): AudioCue
     {
-        $length = mb_strlen(trim($text), 'UTF-8');
+        $words = preg_split('/\s+/u', trim($text), flags: PREG_SPLIT_NO_EMPTY);
+        $wordCount = count($words ?: []);
 
         return match (true) {
-            $length > 80 => 9,
-            $length > 48 => 7,
-            $length > 28 => 5.5,
-            default => 4,
+            $wordCount <= 1 => AudioCue::ThinkingClockWord,
+            $wordCount <= 5 => AudioCue::ThinkingClockPhrase,
+            $wordCount <= 12 => AudioCue::ThinkingClockSentence,
+            default => AudioCue::ThinkingClockLongSentence,
         };
     }
 

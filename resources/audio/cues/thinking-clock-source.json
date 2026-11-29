@@ -5,7 +5,7 @@
   "license": "Mixkit Sound Effects Free License",
   "licenseUrl": "https://mixkit.co/license/#sfxFree",
   "downloadedOn": "2026-11-29",
-  "processing": "First 10 seconds; same mono mix and -31 dBFS RMS target as approved audition 2, peak capped at 0.25; 20 ms boundary fades; 44.1 kHz stereo 128 kbps MP3. Do not apply speech normalization.",
+  "processing": "First 6, 8, 10 (legacy), 12, or 16 seconds of the original recording; same mono mix and fixed gain derived for audition 2; 20 ms boundary fades; 44.1 kHz stereo 128 kbps MP3. Do not apply speech normalization.",
   "sourceSha256": "d2db06d4b1185acc133510650ea7714004e839d69166bc405493f7117b5c9929",
   "licenseUse": "Incorporated into generated learning recordings, a larger end product. The loose source is excluded from git and the Docker build context; setup downloads the approved source by checksum and prepares it inside the release.",
   "localSetup": "Install curl and ffmpeg, then run php bin/prepare-audio-cues.php before audio assembly tests."

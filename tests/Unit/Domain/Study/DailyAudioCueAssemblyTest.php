@@ -9,6 +9,7 @@ use App\Domain\Study\Services\FishAudioSpeechGenerator;
 use App\Support\Audio\AudioCue;
 use App\Support\Audio\AudioCueUnit;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
@@ -48,7 +49,8 @@ class DailyAudioCueAssemblyTest extends TestCase
         $this->assertLessThan(0.001, $this->measuredPeak($path, $pause['startTime'] / 1000 + 1));
     }
 
-    public function test_thinking_clock_plays_for_ten_seconds_and_settles_before_the_answer(): void
+    #[DataProvider('thinkingClockDurations')]
+    public function test_thinking_clock_plays_for_its_full_duration_and_settles_before_the_answer(AudioCue $cue, int $seconds): void
     {
         Storage::fake('daily-audio-test');
         config()->set('daily_audio.disk', 'daily-audio-test');
@@ -60,7 +62,7 @@ class DailyAudioCueAssemblyTest extends TestCase
             (string) str()->uuid(), (string) str()->uuid(), [
                 new AudioCueUnit(AudioCue::SingleBell),
                 DailyAudioScriptUnit::pause(0.25),
-                new AudioCueUnit(AudioCue::ThinkingClock),
+                new AudioCueUnit($cue),
                 DailyAudioScriptUnit::pause(0.75),
             ],
         );
@@ -69,14 +71,25 @@ class DailyAudioCueAssemblyTest extends TestCase
         $this->assertSame(0, $result->metadata['spokenUnitCount']);
         $clock = $result->timingData[2];
         $settle = $result->timingData[3];
-        $this->assertEqualsWithDelta(10000, $clock['endTime'] - $clock['startTime'], 80);
+        $this->assertEqualsWithDelta($seconds * 1000, $clock['endTime'] - $clock['startTime'], 80);
         $this->assertEqualsWithDelta(750, $settle['endTime'] - $settle['startTime'], 80);
         $path = Storage::disk('daily-audio-test')->path($result->storagePath);
         // Ticks remain audible at the beginning, middle, and end of the answer window.
-        foreach ([0.3, 5.3, 9.3] as $offset) {
+        foreach ([0.3, $seconds / 2 + 0.3, $seconds - 0.7] as $offset) {
             $this->assertGreaterThan(0.01, $this->measuredPeak($path, $clock['startTime'] / 1000 + $offset));
         }
         $this->assertLessThan(0.001, $this->measuredPeak($path, $settle['startTime'] / 1000 + 0.2));
+    }
+
+    public static function thinkingClockDurations(): array
+    {
+        return [
+            'single word' => [AudioCue::ThinkingClockWord, 6],
+            'short phrase' => [AudioCue::ThinkingClockPhrase, 8],
+            'legacy' => [AudioCue::ThinkingClock, 10],
+            'sentence' => [AudioCue::ThinkingClockSentence, 12],
+            'long sentence' => [AudioCue::ThinkingClockLongSentence, 16],
+        ];
     }
 
     public function test_assets_are_softened_and_serialize_for_existing_clients(): void
@@ -84,7 +97,8 @@ class DailyAudioCueAssemblyTest extends TestCase
         $audio = new DailyAudioAudioProcessor;
         foreach (AudioCue::cases() as $cue) {
             $this->assertFileExists($cue->path());
-            $this->assertEqualsWithDelta($cue->durationSeconds(), $audio->duration($cue->path()), 0.03);
+            // ffprobe versions differ on counting MP3 encoder padding (up to two frames).
+            $this->assertEqualsWithDelta($cue->durationSeconds(), $audio->duration($cue->path()), 2 * 1152 / 44100);
             $this->assertLessThan(0.29, $this->measuredPeak($cue->path(), 0));
             $this->assertSame([
                 'type' => 'pause', 'label' => $cue->value, 'seconds' => $cue->durationSeconds(),

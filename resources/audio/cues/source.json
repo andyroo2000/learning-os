@@ -1,0 +1,11 @@
+{
+  "sourceUrl": "https://www.youtube.com/watch?v=chjx4NAnS8s",
+  "title": "JLPT N3 LISTENING Sample Exam with Answers",
+  "channel": "Japanichiwa",
+  "extractedOn": "2026-11-29",
+  "processing": "Trimmed with natural decay; attenuated by 6 dB; 44.1 kHz stereo 128 kbps MP3. Do not apply speech normalization to these cues.",
+  "clips": {
+    "single-bell.mp3": {"sourceStartSeconds": 71.95, "sourceDurationSeconds": 2.35},
+    "two-tone-chime.mp3": {"sourceStartSeconds": 0.16, "sourceDurationSeconds": 2.95}
+  }
+}

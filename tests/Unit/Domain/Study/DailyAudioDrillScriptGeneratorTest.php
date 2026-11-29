@@ -62,13 +62,13 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
             'fallbackPromptCount' => 0,
             'missingCueCount' => 0,
             'totalPromptCount' => 5,
-            'unitCount' => 88,
+            'unitCount' => 120,
             'l2UnitCount' => 25,
             'l2UnitsWithReadingCount' => 25,
             'l2UnitsMissingReadingCount' => 0,
             'targetDurationMinutes' => 30,
             'availablePromptCount' => 5,
-            'estimatedDurationSeconds' => 213,
+            'estimatedDurationSeconds' => 249,
             'durationContentExhausted' => true,
         ], $result->metadata);
     }
@@ -99,6 +99,30 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
         // The production section still asks in English before two Japanese readings.
         $this->assertSame('How do you say "'.$spoken[2]['text'].'"?', $spoken[5]['text']);
         $this->assertSame(['narration_L1', 'L2', 'L2'], $spoken->slice(5, 3)->pluck('type')->all());
+    }
+
+    #[DataProvider('recognitionResponses')]
+    public function test_bells_bracket_sections_and_items_without_shortening_recall(array $response): void
+    {
+        $result = $this->generatorReturning($response)->generate(
+            [$this->atom()], 'fishaudio:english', 'ja-JP-Wavenet-C',
+        );
+        $sequence = collect($result->scriptUnits())
+            ->reject(fn (array $unit): bool => $unit['type'] === 'marker')
+            ->map(fn (array $unit): string => $unit['type'] === 'pause'
+                ? 'pause:'.($unit['label'] ?? $unit['seconds'])
+                : $unit['type'])
+            ->values()->all();
+
+        $this->assertSame([
+            'narration_L1', 'pause:single-bell', 'pause:1',
+            'L2', 'pause:4', 'L2', 'pause:1.25', 'narration_L1', 'pause:2', 'L2',
+            'pause:0.35', 'pause:two-tone-chime', 'pause:0.65',
+            'narration_L1', 'pause:single-bell', 'pause:1',
+            'narration_L1', 'pause:0.35', 'pause:single-bell', 'pause:4',
+            'L2', 'pause:1', 'L2', 'pause:0.35', 'pause:two-tone-chime', 'pause:0.65',
+            'narration_L1',
+        ], $sequence);
     }
 
     public static function recognitionResponses(): array

@@ -72,6 +72,13 @@ jobs:
       - name: Test CLI against isolated Laravel API
         run: npm run test:integration --prefix tools/convolab
 
+      - name: Install audio integration test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends --yes ffmpeg
+          ffmpeg -version
+          ffprobe -version
+
       - name: Run PHP tests
         run: composer run test
 

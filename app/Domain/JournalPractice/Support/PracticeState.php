@@ -17,6 +17,11 @@ final class PracticeState
         return collect($state['topics'])->firstWhere('id', $id);
     }
 
+    public static function isFull(array $state, int $additionalTurns = 0): bool
+    {
+        return count($state['turns']) + $additionalTurns >= 160;
+    }
+
     public static function guard(array $state, string $action): void
     {
         $allowed = match ($state['phase']) {
@@ -26,8 +31,11 @@ final class PracticeState
             'feedback' => ['another', 'next', 'message', 'finish'],
             'complete' => ['restart'],
         };
+        if ($state['phase'] === 'exercise' && in_array('correct', array_column($state['turns'], 'kind'), true)) {
+            $allowed[] = 'next';
+        }
         abort_unless(in_array($action, $allowed, true), 409, 'This practice step changed. Reload it to continue.');
-        abort_if(count($state['turns']) >= 160 && in_array($action, ['answer', 'message', 'another'], true), 422, 'This session is full. Finish for now and practice again.');
+        abort_if(self::isFull($state) && in_array($action, ['answer', 'message', 'another'], true), 422, 'This session is full. Finish for now and practice again.');
     }
 
     public static function local(array $state, array $input): array

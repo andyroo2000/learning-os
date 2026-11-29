@@ -18,8 +18,8 @@ class PracticeFlowTest extends PracticeTestCase
         $this->assertArrayNotHasKey('source', $session);
         $this->assertArrayNotHasKey('priorExercises', $session['state']);
         $session = $this->turn($session, 'ready')->assertOk()->assertJsonCount(1, 'data.state.turns')->json('data');
-        $session = $this->turn($session, 'answer', ['text' => 'おもしろかったです。'])->assertOk()->assertJsonPath('data.state.phase', 'feedback')->json('data');
-        $this->assertSame('おもしろかったです。', $session['state']['turns'][1]['segments'][0]['text']);
+        $session = $this->turn($session, 'answer', ['text' => 'おもしろかったですよ。'])->assertOk()->assertJsonPath('data.state.phase', 'feedback')->json('data');
+        $this->assertSame('おもしろかったですよ。', $session['state']['turns'][1]['segments'][0]['text']);
         $session = $this->turn($session, 'another')->assertOk()->assertJsonPath('data.state.phase', 'exercise')->json('data');
         $session = $this->turn($session, 'answer', ['text' => 'たのしかったです。'])->assertOk()->json('data');
         $session = $this->turn($session, 'next')->assertOk()->assertJsonPath('data.state.phase', 'complete')->json('data');
@@ -32,7 +32,7 @@ class PracticeFlowTest extends PracticeTestCase
         $input = ['action' => 'answer', 'text' => "  おもしろかったです。\n", 'requestId' => (string) Str::uuid(), 'expectedVersion' => $session['version']];
         $url = '/api/journal/practice/'.$session['id'].'/turn';
         $first = $this->postJson($url, $input)->assertOk()->json('data');
-        $this->postJson($url, $input)->assertOk()->assertJsonPath('data.version', $first['version'])->assertJsonCount(3, 'data.state.turns');
+        $this->postJson($url, $input)->assertOk()->assertJsonPath('data.version', $first['version'])->assertJsonCount(4, 'data.state.turns');
         $this->assertSame($input['text'], $first['state']['turns'][1]['text']);
         $this->turn($session, 'answer', ['text' => 'again'])->assertConflict();
         $this->postJson($url, [...$input, 'text' => 'different'])->assertConflict();

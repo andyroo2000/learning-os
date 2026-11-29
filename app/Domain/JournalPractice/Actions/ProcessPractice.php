@@ -26,8 +26,13 @@ final class ProcessPractice
 
             return;
         }
+        $session = $operation->session;
+        if (! in_array($id, [$session->pending_id, $session->state['aheadId'] ?? null], true)) {
+            return;
+        }
         try {
-            $output = JournalUsage::entry($operation->session->entry, 'journal.practice.'.$stage,
+            $category = empty($operation->input['lookahead']) ? 'journal.practice.' : 'journal.practice.ahead.';
+            $output = JournalUsage::entry($operation->session->entry, $category.$stage,
                 fn () => $this->provider->generate($stage, PracticeContext::forOperation($operation)));
             $validated = PracticeOutput::validate($operation, $output);
             $next = $this->completion->handle($operation, $validated);

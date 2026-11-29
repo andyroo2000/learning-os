@@ -76,7 +76,9 @@ final class DailyAudioAmbienceMixer implements AudioTrackEffects
             '-filter_complex', '[0:a][1:a]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.97:level=false:latency=true[out]', '-map', '[out]',
             '-metadata', 'comment=Restaurant backgrounds adapted from: '.$credits,
             '-c:a', 'libmp3lame', '-b:a', '128k', $output]);
-        rename($output, $path);
+        if (! rename($output, $path)) {
+            throw new \RuntimeException('Mixed Daily Audio could not replace the working track.');
+        }
     }
 
     /** Build one lossless ambience timeline so mixing cost stays linear in track length. */
@@ -97,9 +99,12 @@ final class DailyAudioAmbienceMixer implements AudioTrackEffects
             $elapsed = $layer['end'];
         }
         $manifest = $directory.'/ambience-concat.txt';
-        file_put_contents($manifest, implode("\n", array_map(
+        $contents = implode("\n", array_map(
             fn (string $segment): string => "file '".str_replace("'", "'\\''", $segment)."'", $segments,
-        )));
+        ));
+        if (file_put_contents($manifest, $contents) === false) {
+            throw new \RuntimeException('Ambience concat manifest could not be written.');
+        }
         $bed = $directory.'/ambience-bed.wav';
         $this->run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', $manifest,
             '-c:a', 'pcm_s16le', $bed]);

@@ -84,6 +84,28 @@ class DailyAudioAmbienceAssemblyTest extends TestCase
         $this->assertEqualsWithDelta(120, (new DailyAudioAudioProcessor)->duration($path), 0.06);
     }
 
+    public function test_many_background_sections_keep_their_timing_in_one_bed(): void
+    {
+        Storage::fake('ambience-many');
+        $path = Storage::disk('ambience-many')->path('track.mp3');
+        (new DailyAudioAudioProcessor)->silence(120, $path);
+        $units = [];
+        $timings = [];
+        for ($section = 0; $section < 30; $section++) {
+            array_push($units, Boundary::start(), Unit::pause(3), Boundary::end(), Unit::pause(1));
+            $timings[] = ['unitIndex' => $section * 4 + 1, 'startTime' => $section * 4000, 'endTime' => $section * 4000 + 3000];
+            $timings[] = ['unitIndex' => $section * 4 + 3, 'startTime' => $section * 4000 + 3000, 'endTime' => ($section + 1) * 4000];
+        }
+        $selector = new RestaurantAmbienceSelector(new Randomizer(new Mt19937(6)));
+        $result = (new DailyAudioAmbienceMixer($selector))->apply($path, $units, $timings);
+        $this->assertCount(30, $result['ambienceSelections']);
+        foreach ([0, 14, 29] as $section) {
+            $this->assertGreaterThan(0.001, $this->rms($path, $section * 4 + 0.8));
+            $this->assertLessThan(0.0001, $this->rms($path, $section * 4 + 3.3));
+        }
+        $this->assertEqualsWithDelta(120, (new DailyAudioAudioProcessor)->duration($path), 0.06);
+    }
+
     private function tonePurity(string $path, float $start): float
     {
         $samples = $this->samples($path, $start);

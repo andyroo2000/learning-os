@@ -24,7 +24,7 @@ final class DailyAudioAmbienceMixer implements AudioTrackEffects
             foreach ($spans as $span) {
                 $layer = dirname($path).'/ambience-'.count($layers).'.wav';
                 $this->renderExcerpt($source['id'], $offset, $span, $layer);
-                $layers[] = ['path' => $layer, 'start' => $span['start']];
+                $layers[] = ['path' => $layer, ...$span];
                 $selections[] = ['recording' => $source['id'], 'offset' => $offset, ...$span];
                 $offset = fmod($offset + $span['end'] - $span['start'], $source['loopSeconds']);
             }
@@ -66,35 +66,45 @@ final class DailyAudioAmbienceMixer implements AudioTrackEffects
 
     private function mixLayers(string $path, array $layers): void
     {
-        // Group layers to keep FFmpeg's open inputs and memory bounded for long editions.
-        foreach (array_chunk($layers, 12) as $batch) {
-            $command = ['ffmpeg', '-v', 'error', '-y', '-i', $path];
-            $filters = [];
-            $inputs = '[0:a]';
-            foreach ($batch as $index => $layer) {
-                array_push($command, '-i', $layer['path']);
-                $input = $index + 1;
-                $delay = (int) round($layer['start'] * 44100);
-                $filters[] = "[{$input}:a]adelay={$delay}S:all=1[a{$input}]";
-                $inputs .= "[a{$input}]";
-            }
-            $count = count($batch) + 1;
-            $filters[] = "{$inputs}amix=inputs={$count}:duration=first:normalize=0[out]";
-            $output = dirname($path).'/mixed.wav';
-            array_push($command, '-filter_complex', implode(';', $filters), '-map', '[out]', '-c:a', 'pcm_f32le', $output);
-            $this->run($command);
-            // Subsequent batches read lossless PCM, avoiding repeated MP3 encodes.
-            rename($output, $path);
-        }
+        $bed = $this->buildBed($path, $layers);
         $output = dirname($path).'/mixed.mp3';
         $credits = implode('; ', array_map(
             fn (array $source): string => $source['title'].' by '.$source['creator'].' ('.$source['license'].'): '.$source['source'],
             RestaurantAmbienceSelector::catalog(),
         ));
-        $this->run(['ffmpeg', '-v', 'error', '-y', '-i', $path, '-af', 'alimiter=limit=0.97:level=false:latency=true',
+        $this->run(['ffmpeg', '-v', 'error', '-y', '-i', $path, '-i', $bed,
+            '-filter_complex', '[0:a][1:a]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.97:level=false:latency=true[out]', '-map', '[out]',
             '-metadata', 'comment=Restaurant backgrounds adapted from: '.$credits,
             '-c:a', 'libmp3lame', '-b:a', '128k', $output]);
         rename($output, $path);
+    }
+
+    /** Build one lossless ambience timeline so mixing cost stays linear in track length. */
+    private function buildBed(string $path, array $layers): string
+    {
+        $directory = dirname($path);
+        $segments = [];
+        $elapsed = 0.0;
+        $audio = new DailyAudioDrillAudioProcessor;
+        foreach ($layers as $index => $layer) {
+            $gap = $layer['start'] - $elapsed;
+            if ($gap > 0) {
+                $silence = $directory.'/ambience-gap-'.$index.'.wav';
+                $audio->silence($gap, $silence);
+                $segments[] = $silence;
+            }
+            $segments[] = $layer['path'];
+            $elapsed = $layer['end'];
+        }
+        $manifest = $directory.'/ambience-concat.txt';
+        file_put_contents($manifest, implode("\n", array_map(
+            fn (string $segment): string => "file '".str_replace("'", "'\\''", $segment)."'", $segments,
+        )));
+        $bed = $directory.'/ambience-bed.wav';
+        $this->run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', $manifest,
+            '-c:a', 'pcm_s16le', $bed]);
+
+        return $bed;
     }
 
     private function run(array $command): void

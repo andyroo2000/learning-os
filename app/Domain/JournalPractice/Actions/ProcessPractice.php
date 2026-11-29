@@ -31,7 +31,8 @@ final class ProcessPractice
             return;
         }
         try {
-            $output = JournalUsage::entry($operation->session->entry, 'journal.practice.'.$stage,
+            $category = empty($operation->input['lookahead']) ? 'journal.practice.' : 'journal.practice.ahead.';
+            $output = JournalUsage::entry($operation->session->entry, $category.$stage,
                 fn () => $this->provider->generate($stage, PracticeContext::forOperation($operation)));
             $validated = PracticeOutput::validate($operation, $output);
             $next = $this->completion->handle($operation, $validated);

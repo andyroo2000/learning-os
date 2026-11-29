@@ -83,6 +83,41 @@ class PracticeLookaheadTest extends PracticeTestCase
         $this->assertArrayNotHasKey('aheadId', $saved->state);
     }
 
+    public function test_failed_lookahead_is_replaced_once_and_the_saved_match_stays_visible(): void
+    {
+        $session = $this->start();
+        $old = $this->slot($session);
+        $old->forceFill(['status' => 'failed'])->save();
+        $this->turn($session, 'answer', ['text' => 'おもしろかったです'])->assertOk()
+            ->assertJsonPath('data.state.turns.2.kind', 'correct')->assertJsonPath('data.busy', true);
+        $pending = PracticeSession::findOrFail($session['id'])->pending_id;
+        $this->assertNotSame($old->id, $pending);
+        $this->assertSame('queued', PracticeOperation::findOrFail($pending)->status);
+        Queue::assertPushed(GenerateJournalPractice::class, 2);
+    }
+
+    public function test_finish_cancels_the_slot_and_late_delivery_cannot_reopen_the_session(): void
+    {
+        $session = $this->start();
+        $slot = $this->slot($session);
+        $this->turn($session, 'finish')->assertOk()->assertJsonPath('data.state.phase', 'complete');
+        $this->runStage($slot);
+        $this->assertSame('cancelled', $slot->fresh()->status);
+        Queue::assertPushed(GenerateJournalPractice::class, 1);
+    }
+
+    public function test_last_permitted_answer_is_acknowledged_without_preparing_an_unanswerable_question(): void
+    {
+        $session = $this->start();
+        $saved = PracticeSession::findOrFail($session['id']);
+        $state = $saved->state;
+        $state['turns'] = array_fill(0, 157, $state['turns'][0]);
+        $saved->forceFill(['state' => $state])->save();
+        $this->turn($session, 'answer', ['text' => 'おもしろかったです'])->assertOk()
+            ->assertJsonPath('data.state.phase', 'feedback')->assertJsonPath('data.state.turns.158.kind', 'correct');
+        Queue::assertPushed(GenerateJournalPractice::class, 1);
+    }
+
     public function test_only_surface_forms_and_reviewed_variants_match(): void
     {
         $exercise = ['rubric' => ['modelAnswer' => '映画[えいが]を見[み]られなかった。', 'alternatives' => ['映画が見られなかった。']]];

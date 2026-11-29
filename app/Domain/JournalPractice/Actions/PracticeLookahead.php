@@ -5,6 +5,7 @@ namespace App\Domain\JournalPractice\Actions;
 use App\Domain\JournalPractice\Models\PracticeOperation;
 use App\Domain\JournalPractice\Models\PracticeSession;
 use App\Domain\JournalPractice\Support\PracticeResult;
+use App\Domain\JournalPractice\Support\PracticeState;
 use App\Domain\JournalPractice\Support\ReviewedAnswer;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -17,7 +18,7 @@ final class PracticeLookahead
         $id = (string) Str::uuid();
         $operation = new PracticeOperation;
         $operation->forceFill(['id' => $id, 'session_id' => $session->id, 'stage' => 'lesson',
-            'input' => ['action' => 'another'], 'status' => 'queued', 'repairs' => 0, 'attempt' => 1])->save();
+            'input' => ['action' => 'another', 'lookahead' => true], 'status' => 'queued', 'repairs' => 0, 'attempt' => 1])->save();
         $state['aheadId'] = $id;
         DB::afterCommit(fn () => PracticeDispatch::send($operation));
 
@@ -32,11 +33,26 @@ final class PracticeLookahead
         }
     }
 
+    private static function usable(?PracticeOperation $ahead): bool
+    {
+        return match ($ahead?->status) {
+            'queued', 'running' => true,
+            'done' => isset($ahead->draft['lesson']['exercise']),
+            default => false,
+        };
+    }
+
     public static function accept(PracticeSession $session, array $input): void
     {
         $state = ReviewedAnswer::acknowledge($session->state, $input);
+        if (PracticeState::isFull($state, 1)) {
+            self::discard($state);
+            $session->forceFill(['state' => $state, 'version' => $session->version + 1])->save();
+
+            return;
+        }
         $ahead = PracticeOperation::find($state['aheadId'] ?? null);
-        if ($ahead === null || $ahead->status === 'failed') {
+        if (! self::usable($ahead)) {
             $ahead = self::reserve($session, $state);
         }
         unset($state['aheadId']);

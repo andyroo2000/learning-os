@@ -53,8 +53,19 @@ final class PracticeEvents
 
             return self::pending($session, $version) ? 'timeout' : 'changed';
         } finally {
+            self::release($channel, $slot);
+        }
+    }
+
+    private static function release(string $channel, int $slot): void
+    {
+        try {
             DB::statement('UNLISTEN '.$channel);
             DB::select('SELECT pg_advisory_unlock(715023, ?)', [$slot]);
+        } catch (Throwable $error) {
+            // Dropping this session releases both resources, including on a failed UNLISTEN.
+            DB::disconnect();
+            report($error);
         }
     }
 

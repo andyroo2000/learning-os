@@ -30,10 +30,21 @@ class JevAnswerCheckTest extends TestCase
         Http::assertSentCount($accepted ? 1 : 2);
     }
 
-    public function test_jev_outage_defers_to_luna(): void
+    public static function failures(): array
+    {
+        return [['network'], ['server'], ['exception']];
+    }
+
+    #[DataProvider('failures')]
+    public function test_jev_outage_defers_to_luna(string $failure): void
     {
         config(['journal.jev_key' => 'test', 'services.openai.api_key' => 'test']);
-        Http::fake(['api.typesafe.ai/*' => Http::failedConnection(), '*' => Http::response(['status' => 'completed',
+        $response = match ($failure) {
+            'network' => Http::failedConnection(),
+            'server' => Http::response([], 503),
+            'exception' => static fn () => throw new \RuntimeException('Provider unavailable'),
+        };
+        Http::fake(['api.typesafe.ai/*' => $response, '*' => Http::response(['status' => 'completed',
             'output' => [['type' => 'message', 'content' => [['type' => 'output_text', 'text' => '{"verdict":"accept"}']]]]])]);
         $this->assertTrue((new PracticeAnswerCheck)->accepts(PracticeFixture::lesson()['exercise'], '別の答え'));
     }

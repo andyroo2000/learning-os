@@ -87,6 +87,9 @@ class PracticePostgresEventsTest extends TestCase
             if (str_starts_with($event->sql, 'select "pending_id"')) {
                 throw new RuntimeException('Snapshot interrupted');
             }
+            if (str_starts_with($event->sql, 'UNLISTEN ')) {
+                throw new RuntimeException('Listener cleanup interrupted');
+            }
         });
         try {
             PracticeEvents::wait($session, 1);

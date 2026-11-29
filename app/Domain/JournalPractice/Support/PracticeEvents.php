@@ -2,7 +2,6 @@
 
 namespace App\Domain\JournalPractice\Support;
 
-use App\Domain\JournalPractice\Actions\PracticeDispatch;
 use App\Domain\JournalPractice\Models\PracticeOperation;
 use App\Domain\JournalPractice\Models\PracticeSession;
 use Illuminate\Support\Facades\DB;
@@ -51,6 +50,7 @@ final class PracticeEvents
                 return 'changed';
             }
 
+            // A commit can be visible even when its notification was lost.
             return self::pending($session, $version) ? 'timeout' : 'changed';
         } finally {
             self::release($channel, $slot);
@@ -96,8 +96,9 @@ final class PracticeEvents
         if ($pendingId === null) {
             return false;
         }
-        PracticeDispatch::expire($pendingId);
 
-        return PracticeOperation::whereKey($pendingId)->whereIn('status', ['queued', 'running'])->exists();
+        // A stale operation wakes the browser; the session endpoint handles retry state.
+        return PracticeOperation::whereKey($pendingId)->whereIn('status', ['queued', 'running'])
+            ->where('updated_at', '>=', now()->subMinutes(3))->exists();
     }
 }

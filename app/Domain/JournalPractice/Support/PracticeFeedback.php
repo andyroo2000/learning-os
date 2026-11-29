@@ -21,12 +21,24 @@ final class PracticeFeedback
             return ['kind' => 'clarify', 'correct' => false, 'segments' => [], ...array_intersect_key($data, array_flip(['message', 'examples']))];
         }
         $feedback = JournalCompactFeedback::validated($text, ['title' => 'Practice feedback',
-            'questionReading' => 'どうですか。', 'questionTranslation' => 'How is it?', 'segments' => $data['segments']]);
+            'questionReading' => 'どうですか。', 'questionTranslation' => 'How is it?', 'segments' => array_map(self::describeDeletion(...), $data['segments'])]);
         if ($data['correct'] && collect($feedback['segments'])->contains('kind', 'correction')) {
             throw ValidationException::withMessages(['correct' => 'A correct answer cannot contain required corrections.']);
         }
         $data['segments'] = $feedback['segments'];
 
         return $data;
+    }
+
+    // An empty replacement is the edit itself. The separate, learner-facing suggestion needs a label.
+    private static function describeDeletion(mixed $segment): mixed
+    {
+        $isDeletion = in_array($segment['kind'] ?? null, ['correction', 'optional'], true)
+            && ($segment['replacementReading'] ?? null) === '';
+        if ($isDeletion && ($segment['suggestionReading'] ?? null) === '') {
+            $segment['suggestionReading'] = 'Omit this text.';
+        }
+
+        return $segment;
     }
 }

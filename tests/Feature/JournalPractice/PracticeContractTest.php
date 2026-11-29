@@ -58,4 +58,22 @@ class PracticeContractTest extends TestCase
         $this->assertSame([], $result['segments']);
         $this->assertFalse($result['correct']);
     }
+
+    public function test_deletion_highlight_preserves_the_answer_and_the_tutors_feedback(): void
+    {
+        $output = PracticeFixture::feedback('そこへへ');
+        $output['correct'] = false;
+        $output['message'] = 'Use the particle once.';
+        $output['examples'] = [['speaker' => '', 'text' => 'そこへ', 'translation' => 'To that place.']];
+        $output['segments'][0]['reading'] = 'そこへ';
+        $output['segments'][] = ['reading' => 'へ', 'kind' => 'correction', 'suggestionReading' => '',
+            'replacementReading' => '', 'explanationReading' => 'The particle is repeated.'];
+        $result = PracticeFeedback::validate($output, 'そこへへ', true);
+        $this->assertSame('そこへへ', implode('', array_column($result['segments'], 'text')));
+        $this->assertSame('', $result['segments'][1]['replacement']);
+        $this->assertSame('Omit this text.', $result['segments'][1]['suggestion']);
+        $this->assertSame($output['examples'], $result['examples']);
+        $this->assertSame($output['message'], $result['message']);
+        $this->assertFalse($result['correct']);
+    }
 }

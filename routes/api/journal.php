@@ -10,9 +10,16 @@ use App\Http\Controllers\Api\Journal\JournalQuestionController;
 use App\Http\Controllers\Api\Journal\JournalReplyController;
 use App\Http\Controllers\Api\Journal\JournalTimedAudioController;
 use App\Http\Controllers\Api\Journal\JournalTutorController;
+use App\Http\Controllers\Api\JournalPractice\PracticeController;
 use Illuminate\Support\Facades\Route;
 
 return static function (): void {
+    Route::prefix('journal/practice')->middleware('throttle:120,1,journal-practice')->group(function (): void {
+        Route::get('{practice}', [PracticeController::class, 'show'])->whereUlid('practice');
+        Route::post('{practice}/turn', [PracticeController::class, 'respond'])->whereUlid('practice')->middleware('throttle:12,1,practice-turn');
+        Route::post('{practice}/retry', [PracticeController::class, 'retry'])->whereUlid('practice')->middleware('throttle:6,1,practice-retry');
+    });
+    Route::post('journal/entries/{entry}/practice', [PracticeController::class, 'prepare'])->whereUlid('entry')->middleware('throttle:6,1,practice-prepare');
     Route::get('journal/tutor', [JournalTutorController::class, 'show'])->middleware('throttle:120,1,journal');
     Route::put('journal/tutor', [JournalTutorController::class, 'save'])->middleware('throttle:30,1,journal-tutor');
     Route::get('journal/voices', [JournalAudioController::class, 'voices'])->middleware('throttle:120,1,journal');

@@ -42,6 +42,8 @@ class ImportConvoLabRehearsalData extends Command
         'sync_feed_entries',
         'ai_usage_events',
         'learn_sessions',
+        'journal_practice_operations',
+        'journal_practice_sessions',
         'journal_submission_events',
         'journal_clarifications',
         'journal_entries',

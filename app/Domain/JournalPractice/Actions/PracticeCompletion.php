@@ -5,6 +5,8 @@ namespace App\Domain\JournalPractice\Actions;
 use App\Domain\JournalPractice\Models\PracticeOperation;
 use App\Domain\JournalPractice\Models\PracticeSession;
 use App\Domain\JournalPractice\Support\PracticeResult;
+use App\Domain\JournalPractice\Support\ReviewedAnswer;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -12,12 +14,7 @@ final class PracticeCompletion
 {
     public function handle(PracticeOperation $operation, array $output): ?PracticeOperation
     {
-        return DB::transaction(function () use ($operation, $output): ?PracticeOperation {
-            $session = PracticeSession::lockForUpdate()->find($operation->session_id);
-            $current = PracticeOperation::find($operation->id);
-            if (! $this->owns($session, $current, $operation)) {
-                return null;
-            }
+        return $this->whileOwned($operation, function (PracticeSession $session, PracticeOperation $current) use ($output): ?PracticeOperation {
             if ($current->stage === 'lesson') {
                 return $this->queue($current, 'review', ['lesson' => $output]);
             }
@@ -32,6 +29,27 @@ final class PracticeCompletion
             $this->publish($session, $current, $output);
 
             return null;
+        });
+    }
+
+    public function acceptAnswer(PracticeOperation $operation): void
+    {
+        $this->whileOwned($operation, function (PracticeSession $session, PracticeOperation $current): void {
+            $current->forceFill(['status' => 'done', 'error' => null])->save();
+            PracticeLookahead::advance($session, ReviewedAnswer::acknowledge($session->state, $current->input));
+        });
+    }
+
+    private function whileOwned(PracticeOperation $operation, Closure $work): ?PracticeOperation
+    {
+        return DB::transaction(function () use ($operation, $work): ?PracticeOperation {
+            $session = PracticeSession::lockForUpdate()->find($operation->session_id);
+            $current = PracticeOperation::find($operation->id);
+            if (! $this->owns($session, $current, $operation)) {
+                return null;
+            }
+
+            return $work($session, $current);
         });
     }
 

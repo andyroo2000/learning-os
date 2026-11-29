@@ -55,7 +55,7 @@ final class PracticeLookahead
     {
         if (PracticeState::isFull($state, 1)) {
             self::discard($state);
-            $session->forceFill(['state' => $state, 'version' => $session->version + 1])->save();
+            $session->forceFill(['state' => $state, 'version' => $session->version + 1, 'pending_id' => null])->save();
 
             return;
         }

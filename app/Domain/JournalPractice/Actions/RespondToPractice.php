@@ -6,6 +6,7 @@ use App\Domain\JournalPractice\Models\PracticeOperation;
 use App\Domain\JournalPractice\Models\PracticeSession;
 use App\Domain\JournalPractice\Support\PracticeInput;
 use App\Domain\JournalPractice\Support\PracticeState;
+use App\Domain\JournalPractice\Support\ReviewedAnswer;
 use Illuminate\Support\Facades\DB;
 
 final class RespondToPractice
@@ -24,21 +25,38 @@ final class RespondToPractice
             }
             abort_unless($locked->version === $input['expectedVersion'] && $locked->pending_id === null, 409, 'Practice changed or the tutor is responding. Reload to continue.');
             PracticeState::guard($locked->state, $input['action']);
-            $state = PracticeState::local($locked->state, $input);
-            $stage = PracticeState::stage($state, $input['action']);
-            $operation = new PracticeOperation;
-            $operation->forceFill(['id' => $input['requestId'], 'session_id' => $locked->id, 'input' => $input,
-                'stage' => $stage ?? 'local', 'status' => $stage === null ? 'done' : 'queued', 'repairs' => 0, 'attempt' => 1])->save();
-            $locked->forceFill(['state' => $state, 'version' => $locked->version + 1,
-                'pending_id' => $stage === null ? null : $operation->id])->save();
 
-            return $operation;
+            return $this->apply($locked, $input);
         });
         if ($operation?->status === 'queued') {
             PracticeDispatch::send($operation);
         }
 
         return $session->fresh();
+    }
+
+    private function apply(PracticeSession $session, array $input): PracticeOperation
+    {
+        $state = PracticeState::local($session->state, $input);
+        $action = $input['action'];
+        $matched = $action === 'answer' && ReviewedAnswer::matches($state['lesson']['exercise'], $input['text']);
+        $stage = $matched ? null : PracticeState::stage($state, $action);
+        $operation = new PracticeOperation;
+        $operation->forceFill(['id' => $input['requestId'], 'session_id' => $session->id, 'input' => $input,
+            'stage' => $stage ?? 'local', 'status' => $stage === null ? 'done' : 'queued', 'repairs' => 0, 'attempt' => 1])->save();
+        if ($matched) {
+            PracticeLookahead::accept($session, $input);
+
+            return $operation;
+        }
+        PracticeLookahead::discard($state);
+        if ($action === 'ready') {
+            PracticeLookahead::reserve($session, $state);
+        }
+        $session->forceFill(['state' => $state, 'version' => $session->version + 1,
+            'pending_id' => $stage === null ? null : $operation->id])->save();
+
+        return $operation;
     }
 
     private function retry(PracticeSession $session, PracticeOperation $operation, array $input): PracticeOperation

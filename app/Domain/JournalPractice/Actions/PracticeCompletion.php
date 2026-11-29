@@ -29,17 +29,28 @@ final class PracticeCompletion
 
                 return $this->queue($current, 'lesson', [...$current->draft, 'issues' => $output['issues']]);
             }
-            $state = $this->state($session->state, $current, $output);
-            $session->forceFill(['state' => $state, 'version' => $session->version + 1, 'pending_id' => null])->save();
-            $current->forceFill(['status' => 'done', 'error' => null])->save();
+            $this->publish($session, $current, $output);
 
             return null;
         });
     }
 
+    private function publish(PracticeSession $session, PracticeOperation $current, array $output): void
+    {
+        $current->forceFill(['status' => 'done', 'error' => null])->save();
+        if (($session->state['aheadId'] ?? null) === $current->id) {
+            return;
+        }
+        $state = $this->state($session->state, $current, $output);
+        if ($state['phase'] === 'exercise' && ! isset($state['aheadId'])) {
+            PracticeLookahead::reserve($session, $state);
+        }
+        $session->forceFill(['state' => $state, 'version' => $session->version + 1, 'pending_id' => null])->save();
+    }
+
     private function owns(?PracticeSession $session, ?PracticeOperation $current, PracticeOperation $attempt): bool
     {
-        return $session !== null && $session->entry !== null && $session->pending_id === $attempt->id
+        return $session !== null && $session->entry !== null && in_array($attempt->id, [$session->pending_id, $session->state['aheadId'] ?? null], true)
             && $current?->status === 'running' && $current->stage === $attempt->stage && $current->repairs === $attempt->repairs && $current->attempt === $attempt->attempt;
     }
 

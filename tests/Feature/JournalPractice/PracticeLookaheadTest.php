@@ -1,0 +1,94 @@
+<?php
+
+namespace Tests\Feature\JournalPractice;
+
+use App\Domain\JournalPractice\Actions\ProcessPractice;
+use App\Domain\JournalPractice\Models\PracticeOperation;
+use App\Domain\JournalPractice\Models\PracticeSession;
+use App\Domain\JournalPractice\Services\PracticeProvider;
+use App\Domain\JournalPractice\Support\ReviewedAnswer;
+use App\Jobs\GenerateJournalPractice;
+use Illuminate\Support\Facades\Queue;
+
+class PracticeLookaheadTest extends PracticeTestCase
+{
+    private function start(): array
+    {
+        $source = $this->source();
+        $this->provider();
+        $session = $this->prepare($source)->assertOk()->json('data');
+        $session = $this->turn($session, 'select', ['topicIds' => ['point-1']])->assertOk()->json('data');
+        $this->assertArrayNotHasKey('aheadId', PracticeSession::findOrFail($session['id'])->state);
+        Queue::fake();
+
+        return $this->turn($session, 'ready')->assertOk()->assertJsonPath('data.busy', false)->json('data');
+    }
+
+    private function slot(array $session): PracticeOperation
+    {
+        return PracticeOperation::findOrFail(PracticeSession::findOrFail($session['id'])->state['aheadId']);
+    }
+
+    private function runStage(PracticeOperation $operation): void
+    {
+        $operation->refresh();
+        app(ProcessPractice::class)->handle($operation->id, $operation->stage, $operation->repairs, $operation->attempt);
+    }
+
+    public function test_only_one_reviewed_question_is_buffered_without_blocking_or_invalidating_the_current_version(): void
+    {
+        $session = $this->start();
+        $slot = $this->slot($session);
+        $lesson = PracticeFixture::lesson();
+        $lesson['exercise']['instruction'] = 'Describe yesterday’s dinner.';
+        $lesson['exercise']['rubric']['modelAnswer'] = 'おいしかったです。';
+        $provider = $this->mock(PracticeProvider::class);
+        $provider->shouldReceive('generate')->once()->with('lesson', \Mockery::any())->andReturn($lesson);
+        $provider->shouldReceive('generate')->once()->with('review', \Mockery::any())->andReturn(['approved' => true, 'issues' => '']);
+        $this->runStage($slot);
+        $this->runStage($slot);
+        $this->getJson('/api/journal/practice/'.$session['id'])->assertOk()->assertJsonPath('data.version', $session['version'])
+            ->assertJsonMissingPath('data.state.aheadId')->assertJsonMissing(['instruction' => $lesson['exercise']['instruction']]);
+        $result = $this->turn($session, 'answer', ['text' => '　おもしろかったです　'])->assertOk()
+            ->assertJsonPath('data.busy', false)->assertJsonPath('data.state.turns.2.text', '正解[せいかい]！')
+            ->assertJsonPath('data.state.turns.3.text', $lesson['exercise']['instruction'])->assertJsonMissingPath('data.state.lesson.exercise.rubric')->json('data');
+        $this->assertNotEquals($slot->id, $this->slot($result)->id);
+        Queue::assertPushed(GenerateJournalPractice::class, 3); // lesson, its review, one refill
+        $this->turn($result, 'next')->assertOk()->assertJsonPath('data.state.phase', 'complete');
+    }
+
+    public function test_answer_arriving_during_review_promotes_the_same_job_and_shows_confirmation_immediately(): void
+    {
+        $session = $this->start();
+        $slot = $this->slot($session);
+        $this->runStage($slot);
+        $waiting = $this->turn($session, 'answer', ['text' => 'おもしろかったです'])->assertOk()->assertJsonPath('data.busy', true)
+            ->assertJsonPath('data.state.turns.2.kind', 'correct')->assertJsonCount(3, 'data.state.turns')->json('data');
+        $this->assertSame($slot->id, PracticeSession::findOrFail($session['id'])->pending_id);
+        $this->runStage($slot);
+        $this->getJson('/api/journal/practice/'.$session['id'])->assertOk()->assertJsonPath('data.busy', false)
+            ->assertJsonPath('data.version', $waiting['version'] + 1)->assertJsonCount(4, 'data.state.turns');
+    }
+
+    public function test_unmatched_answer_goes_to_tutor_and_obsolete_review_cannot_publish(): void
+    {
+        $session = $this->start();
+        $slot = $this->slot($session);
+        $this->runStage($slot);
+        $this->turn($session, 'answer', ['text' => 'おもしろくなかったです。'])->assertOk()->assertJsonPath('data.busy', true);
+        $this->runStage($slot);
+        $saved = PracticeSession::findOrFail($session['id']);
+        $this->assertSame('feedback', PracticeOperation::findOrFail($saved->pending_id)->stage);
+        $this->assertCount(1, $saved->state['turns']);
+        $this->assertArrayNotHasKey('aheadId', $saved->state);
+    }
+
+    public function test_only_surface_forms_and_reviewed_variants_match(): void
+    {
+        $exercise = ['rubric' => ['modelAnswer' => '映画[えいが]を見[み]られなかった。', 'alternatives' => ['映画が見られなかった。']]];
+        $this->assertTrue(ReviewedAnswer::matches($exercise, '映画を見られなかった'));
+        $this->assertTrue(ReviewedAnswer::matches($exercise, '映画が見られなかった。'));
+        $this->assertFalse(ReviewedAnswer::matches($exercise, '映画を見なかった。'));
+        $this->assertFalse(ReviewedAnswer::matches($exercise, '映画を見られなかった？'));
+    }
+}

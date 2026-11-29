@@ -40,8 +40,8 @@ class PracticeGenerationTest extends PracticeTestCase
     {
         $session = $this->exercise();
         $this->mock(PracticeProvider::class)->shouldReceive('generate')->once()->andThrow(new \RuntimeException('Offline'));
-        $failed = $this->turn($session, 'answer', ['text' => "おもしろかったです。\n"])->assertOk()->json('data');
-        $this->assertSame("おもしろかったです。\n", $failed['pendingText']);
+        $failed = $this->turn($session, 'answer', ['text' => "おもしろかったですよ。\n"])->assertOk()->json('data');
+        $this->assertSame("おもしろかったですよ。\n", $failed['pendingText']);
         $this->assertSame('exercise', $failed['state']['phase']);
         $this->assertCount(1, $failed['state']['turns']);
         $operation = PracticeOperation::where('session_id', $session['id'])->where('status', 'failed')->sole();

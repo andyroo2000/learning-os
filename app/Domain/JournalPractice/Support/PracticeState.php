@@ -26,6 +26,9 @@ final class PracticeState
             'feedback' => ['another', 'next', 'message', 'finish'],
             'complete' => ['restart'],
         };
+        if ($state['phase'] === 'exercise' && in_array('correct', array_column($state['turns'], 'kind'), true)) {
+            $allowed[] = 'next';
+        }
         abort_unless(in_array($action, $allowed, true), 409, 'This practice step changed. Reload it to continue.');
         abort_if(count($state['turns']) >= 160 && in_array($action, ['answer', 'message', 'another'], true), 422, 'This session is full. Finish for now and practice again.');
     }

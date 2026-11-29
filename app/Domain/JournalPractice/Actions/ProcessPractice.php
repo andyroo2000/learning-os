@@ -26,6 +26,10 @@ final class ProcessPractice
 
             return;
         }
+        $session = $operation->session;
+        if (! in_array($id, [$session->pending_id, $session->state['aheadId'] ?? null], true)) {
+            return;
+        }
         try {
             $output = JournalUsage::entry($operation->session->entry, 'journal.practice.'.$stage,
                 fn () => $this->provider->generate($stage, PracticeContext::forOperation($operation)));

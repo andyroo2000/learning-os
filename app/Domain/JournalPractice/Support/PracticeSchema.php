@@ -35,6 +35,7 @@ final class PracticeSchema
                 'sourceIndexes' => self::list(['type' => 'integer']),
             ]))]),
             'lesson' => self::lesson(),
+            'exercise' => self::object(['exercise' => self::exercise()]),
             'review' => self::object(['approved' => ['type' => 'boolean'], 'issues' => self::text()]),
             'feedback' => self::object([
                 'kind' => ['type' => 'string', 'enum' => ['answer', 'clarify']],
@@ -49,12 +50,17 @@ final class PracticeSchema
     {
         return self::object([
             'teaching' => self::object(['title' => self::text(), 'explanation' => self::text(), 'examples' => [...self::blocks(), 'minItems' => 1, 'maxItems' => 2]]),
-            'exercise' => self::object([
-                'format' => ['type' => 'string', 'enum' => ['dialogue', 'situation', 'combine', 'transform', 'blank']],
-                'instruction' => self::text(), 'blocks' => self::blocks(),
-                'rubric' => self::object(['objective' => self::text(), 'modelAnswer' => self::text(),
-                    'alternatives' => self::list(self::text()), 'criteria' => self::list(self::text())]),
-            ]),
+            'exercise' => self::exercise(),
+        ]);
+    }
+
+    private static function exercise(): array
+    {
+        return self::object([
+            'format' => ['type' => 'string', 'enum' => ['dialogue', 'situation', 'combine', 'transform', 'blank']],
+            'instruction' => self::text(), 'blocks' => self::blocks(),
+            'rubric' => self::object(['objective' => self::text(), 'modelAnswer' => self::text(),
+                'alternatives' => self::list(self::text()), 'criteria' => self::list(self::text())]),
         ]);
     }
 }

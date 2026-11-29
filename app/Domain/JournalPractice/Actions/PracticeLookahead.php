@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Domain\JournalPractice\Actions;
+
+use App\Domain\JournalPractice\Models\PracticeOperation;
+use App\Domain\JournalPractice\Models\PracticeSession;
+use App\Domain\JournalPractice\Support\PracticeResult;
+use App\Domain\JournalPractice\Support\ReviewedAnswer;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+final class PracticeLookahead
+{
+    // Call under the session lock. The private slot never makes a session busy or changes its public version.
+    public static function reserve(PracticeSession $session, array &$state): PracticeOperation
+    {
+        $id = (string) Str::uuid();
+        $operation = new PracticeOperation;
+        $operation->forceFill(['id' => $id, 'session_id' => $session->id, 'stage' => 'lesson',
+            'input' => ['action' => 'another'], 'status' => 'queued', 'repairs' => 0, 'attempt' => 1])->save();
+        $state['aheadId'] = $id;
+        DB::afterCommit(fn () => PracticeDispatch::send($operation));
+
+        return $operation;
+    }
+
+    public static function discard(array &$state): void
+    {
+        if (isset($state['aheadId'])) {
+            PracticeOperation::whereKey($state['aheadId'])->whereIn('status', ['queued', 'running'])->update(['status' => 'cancelled']);
+            unset($state['aheadId']);
+        }
+    }
+
+    public static function accept(PracticeSession $session, array $input): void
+    {
+        $state = ReviewedAnswer::acknowledge($session->state, $input);
+        $ahead = PracticeOperation::find($state['aheadId'] ?? null);
+        if ($ahead === null || $ahead->status === 'failed') {
+            $ahead = self::reserve($session, $state);
+        }
+        unset($state['aheadId']);
+        $pending = $ahead->id;
+        if ($ahead->status === 'done') {
+            $state = PracticeResult::lesson($state, $ahead->draft['lesson'], 'another');
+            self::reserve($session, $state);
+            $pending = null;
+        }
+        $session->forceFill(['state' => $state, 'version' => $session->version + 1, 'pending_id' => $pending])->save();
+    }
+}

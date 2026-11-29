@@ -1,0 +1,82 @@
+<?php
+
+namespace App\Domain\JournalPractice\Support;
+
+final class PracticeState
+{
+    public static function initial(): array
+    {
+        return ['phase' => 'topics', 'topics' => [], 'topicIds' => [], 'topicIndex' => 0,
+            'lesson' => null, 'turns' => [], 'priorExercises' => [], 'topicsReady' => false];
+    }
+
+    public static function topic(array $state): ?array
+    {
+        $id = $state['topicIds'][$state['topicIndex']] ?? null;
+
+        return collect($state['topics'])->firstWhere('id', $id);
+    }
+
+    public static function guard(array $state, string $action): void
+    {
+        $allowed = match ($state['phase']) {
+            'topics' => $state['topicsReady'] ? ['select'] : [],
+            'explanation' => ['ready', 'message', 'finish'],
+            'exercise' => ['answer', 'message', 'finish'],
+            'feedback' => ['another', 'next', 'message', 'finish'],
+            'complete' => ['restart'],
+        };
+        abort_unless(in_array($action, $allowed, true), 409, 'This practice step changed. Reload it to continue.');
+        abort_if(count($state['turns']) >= 160 && in_array($action, ['answer', 'message', 'another'], true), 422, 'This session is full. Finish for now and practice again.');
+    }
+
+    public static function local(array $state, array $input): array
+    {
+        return match ($input['action']) {
+            'select' => self::select($state, $input['topicIds']),
+            'ready' => self::question($state),
+            'next' => self::next($state),
+            'finish' => [...$state, 'phase' => 'complete'],
+            'restart' => [...self::initial(), 'topics' => $state['topics'], 'topicsReady' => true],
+            default => $state,
+        };
+    }
+
+    private static function select(array $state, array $ids): array
+    {
+        abort_if(array_diff($ids, array_column($state['topics'], 'id')) !== [], 422, 'Choose topics from this entry.');
+
+        return [...$state, 'topicIds' => $ids, 'topicIndex' => 0, 'lesson' => null, 'turns' => []];
+    }
+
+    private static function next(array $state): array
+    {
+        $index = $state['topicIndex'] + 1;
+        if ($index >= count($state['topicIds'])) {
+            return [...$state, 'phase' => 'complete'];
+        }
+
+        return [...$state, 'topicIndex' => $index, 'lesson' => null, 'turns' => [], 'priorExercises' => []];
+    }
+
+    public static function question(array $state): array
+    {
+        $exercise = $state['lesson']['exercise'];
+        $state['phase'] = 'exercise';
+        $state['turns'][] = ['id' => 'question-'.count($state['turns']), 'role' => 'tutor', 'kind' => 'question',
+            'text' => $exercise['instruction'], 'blocks' => $exercise['blocks'], 'segments' => []];
+
+        return $state;
+    }
+
+    public static function stage(array $state, string $action): ?string
+    {
+        return match ($action) {
+            'select', 'another' => 'lesson',
+            'next' => $state['phase'] === 'complete' ? null : 'lesson',
+            'answer' => 'feedback',
+            'message' => 'message',
+            default => null,
+        };
+    }
+}

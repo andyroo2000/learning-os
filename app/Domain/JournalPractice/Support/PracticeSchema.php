@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Domain\JournalPractice\Support;
+
+use App\Domain\Journal\Support\JournalCompactSchema;
+
+final class PracticeSchema
+{
+    public static function object(array $properties): array
+    {
+        return ['type' => 'object', 'additionalProperties' => false, 'required' => array_keys($properties), 'properties' => $properties];
+    }
+
+    public static function text(): array
+    {
+        return ['type' => 'string'];
+    }
+
+    public static function list(array $items): array
+    {
+        return ['type' => 'array', 'items' => $items];
+    }
+
+    public static function blocks(): array
+    {
+        return self::list(self::object(['speaker' => self::text(), 'text' => self::text(), 'translation' => self::text()]));
+    }
+
+    public static function forStage(string $stage): array
+    {
+        return match ($stage) {
+            'topics' => self::object(['topics' => self::list(self::object([
+                'title' => self::text(), 'kind' => ['type' => 'string', 'enum' => ['correction', 'optional']],
+                'reason' => self::text(), 'target' => self::text(), 'level' => self::text(),
+                'sourceIndexes' => self::list(['type' => 'integer']),
+            ]))]),
+            'lesson' => self::lesson(),
+            'review' => self::object(['approved' => ['type' => 'boolean'], 'issues' => self::text()]),
+            'feedback' => self::object([
+                'kind' => ['type' => 'string', 'enum' => ['answer', 'clarify']],
+                'correct' => ['type' => 'boolean'], 'message' => self::text(), 'examples' => self::blocks(),
+                'segments' => JournalCompactSchema::definition()['properties']['segments'],
+            ]),
+            'message' => self::object(['message' => self::text(), 'examples' => self::blocks()]),
+        };
+    }
+
+    private static function lesson(): array
+    {
+        return self::object([
+            'teaching' => self::object(['title' => self::text(), 'explanation' => self::text(), 'examples' => [...self::blocks(), 'minItems' => 1, 'maxItems' => 2]]),
+            'exercise' => self::object([
+                'format' => ['type' => 'string', 'enum' => ['dialogue', 'situation', 'combine', 'transform', 'blank']],
+                'instruction' => self::text(), 'blocks' => self::blocks(),
+                'rubric' => self::object(['objective' => self::text(), 'modelAnswer' => self::text(),
+                    'alternatives' => self::list(self::text()), 'criteria' => self::list(self::text())]),
+            ]),
+        ]);
+    }
+}

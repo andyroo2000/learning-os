@@ -1,0 +1,82 @@
+<?php
+
+namespace App\Domain\JournalPractice\Actions;
+
+use App\Domain\JournalPractice\Models\PracticeOperation;
+use App\Domain\JournalPractice\Models\PracticeSession;
+use App\Domain\JournalPractice\Support\PracticeInput;
+use App\Domain\JournalPractice\Support\PracticeState;
+use Illuminate\Support\Facades\DB;
+
+final class RespondToPractice
+{
+    public function handle(PracticeSession $session, array $input): PracticeSession
+    {
+        $input = PracticeInput::validate($input);
+        $operation = DB::transaction(function () use ($session, $input): ?PracticeOperation {
+            $locked = PracticeSession::lockForUpdate()->findOrFail($session->id);
+            abort_if($locked->entry === null, 404);
+            $existing = PracticeOperation::find($input['requestId']);
+            if ($existing !== null) {
+                abort_unless($existing->session_id === $locked->id, 404);
+
+                return $this->retry($locked, $existing, $input);
+            }
+            abort_unless($locked->version === $input['expectedVersion'] && $locked->pending_id === null, 409, 'Practice changed or the tutor is responding. Reload to continue.');
+            PracticeState::guard($locked->state, $input['action']);
+            $state = PracticeState::local($locked->state, $input);
+            $stage = PracticeState::stage($state, $input['action']);
+            $operation = new PracticeOperation;
+            $operation->forceFill(['id' => $input['requestId'], 'session_id' => $locked->id, 'input' => $input,
+                'stage' => $stage ?? 'local', 'status' => $stage === null ? 'done' : 'queued', 'repairs' => 0, 'attempt' => 1])->save();
+            $locked->forceFill(['state' => $state, 'version' => $locked->version + 1,
+                'pending_id' => $stage === null ? null : $operation->id])->save();
+
+            return $operation;
+        });
+        if ($operation?->status === 'queued') {
+            PracticeDispatch::send($operation);
+        }
+
+        return $session->fresh();
+    }
+
+    private function retry(PracticeSession $session, PracticeOperation $operation, array $input): PracticeOperation
+    {
+        abort_unless($operation->input === $input, 409, 'This request ID belongs to a different response.');
+        if ($operation->status === 'failed' && $session->pending_id === $operation->id) {
+            $this->requeue($operation);
+        }
+
+        return $operation;
+    }
+
+    public function retryPending(PracticeSession $session): PracticeSession
+    {
+        $operation = DB::transaction(function () use ($session): ?PracticeOperation {
+            $locked = PracticeSession::lockForUpdate()->findOrFail($session->id);
+            abort_if($locked->entry === null, 404);
+            $operation = PracticeOperation::find($locked->pending_id);
+            if ($operation?->status === 'failed') {
+                $this->requeue($operation);
+            }
+
+            return $operation;
+        });
+        if ($operation?->status === 'queued') {
+            PracticeDispatch::send($operation);
+        }
+
+        return $session->fresh();
+    }
+
+    private function requeue(PracticeOperation $operation): void
+    {
+        // A rejected lesson must be regenerated, not sent back to the reviewer unchanged.
+        if ($operation->stage === 'review') {
+            $operation->stage = 'lesson';
+            $operation->repairs = 0;
+        }
+        $operation->forceFill(['status' => 'queued', 'error' => null, 'attempt' => $operation->attempt + 1])->save();
+    }
+}

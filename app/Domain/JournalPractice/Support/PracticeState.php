@@ -35,7 +35,7 @@ final class PracticeState
             $allowed[] = 'next';
         }
         abort_unless(in_array($action, $allowed, true), 409, 'This practice step changed. Reload it to continue.');
-        abort_if(self::isFull($state) && in_array($action, ['answer', 'message', 'another'], true), 422, 'This session is full. Finish for now and practice again.');
+        abort_if(self::isFull($state, $action === 'another' ? 1 : 0) && in_array($action, ['answer', 'message', 'another'], true), 422, 'This session is full. Finish for now and practice again.');
     }
 
     public static function local(array $state, array $input): array
@@ -80,7 +80,7 @@ final class PracticeState
     public static function stage(array $state, string $action): ?string
     {
         return match ($action) {
-            'select', 'another' => 'lesson',
+            'select' => 'lesson',
             'next' => $state['phase'] === 'complete' ? null : 'lesson',
             'answer' => 'feedback',
             'message' => 'message',

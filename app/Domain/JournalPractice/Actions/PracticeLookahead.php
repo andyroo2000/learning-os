@@ -6,7 +6,6 @@ use App\Domain\JournalPractice\Models\PracticeOperation;
 use App\Domain\JournalPractice\Models\PracticeSession;
 use App\Domain\JournalPractice\Support\PracticeResult;
 use App\Domain\JournalPractice\Support\PracticeState;
-use App\Domain\JournalPractice\Support\ReviewedAnswer;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -23,6 +22,16 @@ final class PracticeLookahead
         DB::afterCommit(fn () => PracticeDispatch::send($operation));
 
         return $operation;
+    }
+
+    public static function refill(PracticeSession $session, array &$state): void
+    {
+        if (isset($state['aheadId']) || PracticeState::isFull($state, 1)) {
+            return;
+        }
+        if (in_array($state['phase'], ['exercise', 'feedback'], true)) {
+            self::reserve($session, $state);
+        }
     }
 
     public static function discard(array &$state): void
@@ -42,9 +51,8 @@ final class PracticeLookahead
         };
     }
 
-    public static function accept(PracticeSession $session, array $input): void
+    public static function advance(PracticeSession $session, array $state): void
     {
-        $state = ReviewedAnswer::acknowledge($session->state, $input);
         if (PracticeState::isFull($state, 1)) {
             self::discard($state);
             $session->forceFill(['state' => $state, 'version' => $session->version + 1])->save();
@@ -59,7 +67,7 @@ final class PracticeLookahead
         $pending = $ahead->id;
         if ($ahead->status === 'done') {
             $state = PracticeResult::lesson($state, $ahead->draft['lesson'], 'another');
-            self::reserve($session, $state);
+            self::refill($session, $state);
             $pending = null;
         }
         $session->forceFill(['state' => $state, 'version' => $session->version + 1, 'pending_id' => $pending])->save();

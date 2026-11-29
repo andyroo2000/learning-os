@@ -4,6 +4,7 @@ namespace App\Domain\JournalPractice\Actions;
 
 use App\Domain\JournalPractice\Models\PracticeOperation;
 use App\Domain\JournalPractice\Models\PracticeSession;
+use App\Domain\JournalPractice\Support\PracticeEvents;
 use App\Domain\JournalPractice\Support\PracticeResult;
 use App\Domain\JournalPractice\Support\ReviewedAnswer;
 use Closure;
@@ -32,6 +33,11 @@ final class PracticeCompletion
         });
     }
 
+    public function deferAnswer(PracticeOperation $operation): ?PracticeOperation
+    {
+        return $this->whileOwned($operation, fn ($session, $current) => $this->queue($current, 'feedback', []));
+    }
+
     public function acceptAnswer(PracticeOperation $operation): void
     {
         $this->whileOwned($operation, function (PracticeSession $session, PracticeOperation $current): void {
@@ -49,7 +55,13 @@ final class PracticeCompletion
                 return null;
             }
 
-            return $work($session, $current);
+            $version = $session->version;
+            $result = $work($session, $current);
+            if ($session->version !== $version) {
+                PracticeEvents::changed($session->id);
+            }
+
+            return $result;
         });
     }
 

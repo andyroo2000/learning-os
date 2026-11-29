@@ -32,8 +32,8 @@ final class ProcessPractice
             return;
         }
         try {
-            if ($this->acceptsAnswer($operation)) {
-                $this->completion->acceptAnswer($operation);
+            if ($stage === 'answer_check') {
+                $this->grade($operation);
 
                 return;
             }
@@ -51,19 +51,19 @@ final class ProcessPractice
         }
     }
 
-    private function acceptsAnswer(PracticeOperation $operation): bool
+    private function grade(PracticeOperation $operation): void
     {
-        if ($operation->stage !== 'feedback') {
-            return false;
-        }
         $session = $operation->session;
-        $turns = $session->state['turns'];
-        // A reply after a clarification may depend on the conversation the full tutor sees.
-        if ((end($turns)['kind'] ?? null) !== 'question') {
-            return false;
-        }
-
-        return JournalUsage::entry($session->entry, 'journal.practice.answer_check',
+        $accepted = JournalUsage::entry($session->entry, 'journal.practice.answer_check',
             fn () => $this->answerCheck->accepts($session->state['lesson']['exercise'], $operation->input['text']));
+        if ($accepted) {
+            $this->completion->acceptAnswer($operation);
+
+            return;
+        }
+        $feedback = $this->completion->deferAnswer($operation);
+        if ($feedback !== null) {
+            PracticeDispatch::send($feedback);
+        }
     }
 }

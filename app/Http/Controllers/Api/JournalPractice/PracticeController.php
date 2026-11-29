@@ -7,11 +7,13 @@ use App\Domain\JournalPractice\Actions\PracticeDispatch;
 use App\Domain\JournalPractice\Actions\PreparePractice;
 use App\Domain\JournalPractice\Actions\RespondToPractice;
 use App\Domain\JournalPractice\Models\PracticeSession;
+use App\Domain\JournalPractice\Support\PracticeEvents;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\JournalPractice\PracticePrepareRequest;
 use App\Http\Requests\JournalPractice\PracticeTurnRequest;
 use App\Http\Resources\JournalPractice\PracticeSessionResource;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PracticeController extends Controller
 {
@@ -28,6 +30,17 @@ class PracticeController extends Controller
         PracticeDispatch::expire($practice->pending_id);
 
         return new PracticeSessionResource($practice);
+    }
+
+    public function events(Request $request, PracticeSession $practice): StreamedResponse
+    {
+        $this->authorizeSession($request, $practice);
+        $input = $request->validate(['version' => ['required', 'integer', 'min:1', 'max:2147483647']]);
+
+        return response()->stream(static function () use ($practice, $input): void {
+            $event = PracticeEvents::wait($practice, (int) $input['version']);
+            echo "retry: 4000\ndata: {$event}\n\n";
+        }, 200, ['Content-Type' => 'text/event-stream', 'Cache-Control' => 'no-store, no-transform', 'X-Accel-Buffering' => 'no']);
     }
 
     public function respond(PracticeTurnRequest $request, PracticeSession $practice, RespondToPractice $respond): PracticeSessionResource

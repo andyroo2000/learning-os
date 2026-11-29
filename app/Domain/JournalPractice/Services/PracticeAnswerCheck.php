@@ -2,10 +2,8 @@
 
 namespace App\Domain\JournalPractice\Services;
 
-use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\File;
-use JsonException;
-use RuntimeException;
+use Throwable;
 
 class PracticeAnswerCheck
 {
@@ -17,7 +15,7 @@ class PracticeAnswerCheck
         }
         try {
             $result = PracticeRequest::send($this->payload($model, $exercise, $answer), 4);
-        } catch (ConnectionException|RuntimeException|JsonException $error) {
+        } catch (Throwable $error) {
             report($error);
 
             return false;

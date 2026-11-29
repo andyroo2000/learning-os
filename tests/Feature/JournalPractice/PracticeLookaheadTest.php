@@ -188,6 +188,24 @@ class PracticeLookaheadTest extends PracticeTestCase
         $this->assertNotSame($slot->id, $this->slot($session)->id);
     }
 
+    public function test_a_late_acceptance_cannot_publish_into_a_retried_turn(): void
+    {
+        $session = $this->start();
+        $this->turn($session, 'answer', ['text' => 'とてもおもしろかったです。'])->assertOk();
+        $saved = PracticeSession::findOrFail($session['id']);
+        $pending = PracticeOperation::findOrFail($saved->pending_id);
+        $this->mock(PracticeAnswerCheck::class)->shouldReceive('accepts')->once()->andReturnUsing(function () use ($pending) {
+            PracticeOperation::whereKey($pending->id)->update(['status' => 'queued', 'attempt' => $pending->attempt + 1]);
+
+            return true;
+        });
+        $this->runStage($pending);
+        $this->assertSame('queued', $pending->refresh()->status);
+        $this->assertSame($saved->version, $saved->fresh()->version);
+        $this->assertSame($saved->state, $saved->fresh()->state);
+        $this->assertSame($pending->id, $saved->fresh()->pending_id);
+    }
+
     public function test_reply_after_a_clarification_is_graded_with_the_conversation(): void
     {
         $this->mock(PracticeAnswerCheck::class)->shouldNotReceive('accepts');

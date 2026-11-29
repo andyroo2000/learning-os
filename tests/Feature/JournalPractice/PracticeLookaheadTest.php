@@ -95,6 +95,7 @@ class PracticeLookaheadTest extends PracticeTestCase
     public function test_another_example_after_grading_immediately_reuses_the_reviewed_question(bool $correct): void
     {
         $session = $this->start();
+        $this->mock(PracticeAnswerCheck::class)->shouldReceive('accepts')->once()->andReturn(false);
         $slot = $this->slot($session);
         $lesson = PracticeFixture::lesson();
         $lesson['exercise']['instruction'] = 'Tell me about a different film.';

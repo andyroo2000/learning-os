@@ -34,6 +34,18 @@ class PracticeAnswerCheckTest extends TestCase
             && json_decode($request['input'][1]['content'], true) === ['exercise' => $exercise, 'learnerAnswer' => '答え']);
     }
 
+    public function test_disabled_checker_and_missing_credentials_skip_the_network(): void
+    {
+        Http::fake();
+        $grader = new PracticeAnswerCheck;
+        $exercise = PracticeFixture::lesson()['exercise'];
+        config(['services.openai.api_key' => 'test', 'journal.practice_check_model' => '']);
+        $this->assertFalse($grader->accepts($exercise, '答え'));
+        config(['services.openai.api_key' => '', 'journal.practice_check_model' => 'gpt-6-luna']);
+        $this->assertFalse($grader->accepts($exercise, '答え'));
+        Http::assertNothingSent();
+    }
+
     public function test_unavailable_checker_defers_to_the_tutor(): void
     {
         config(['services.openai.api_key' => 'test']);

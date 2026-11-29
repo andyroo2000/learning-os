@@ -59,7 +59,7 @@ final class ProcessPractice
         $session = $operation->session;
         $turns = $session->state['turns'];
         // A reply after a clarification may depend on the conversation the full tutor sees.
-        if (($turns[array_key_last($turns)]['kind'] ?? null) !== 'question') {
+        if ((end($turns)['kind'] ?? null) !== 'question') {
             return false;
         }
 

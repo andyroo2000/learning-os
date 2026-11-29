@@ -6,6 +6,7 @@
 return [
     'fish_launch_ends_at' => '2026-12-01 08:00:00',
     'openai' => [
+        'gpt-6-luna' => ['input' => 0.10, 'cached' => 0.01, 'write' => 0.125, 'output' => 0.50],
         'gpt-6.1-sol' => ['input' => 2, 'cached' => 0.10, 'write' => 2.50, 'output' => 10],
         'gpt-5.5' => ['input' => 5, 'cached' => 0.50, 'write' => 5, 'output' => 30],
     ],

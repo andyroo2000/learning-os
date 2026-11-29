@@ -4,6 +4,7 @@ namespace App\Domain\JournalPractice\Actions;
 
 use App\Domain\Journal\Support\JournalUsage;
 use App\Domain\JournalPractice\Models\PracticeOperation;
+use App\Domain\JournalPractice\Services\PracticeAnswerCheck;
 use App\Domain\JournalPractice\Services\PracticeProvider;
 use App\Domain\JournalPractice\Support\PracticeContext;
 use App\Domain\JournalPractice\Support\PracticeOutput;
@@ -11,7 +12,7 @@ use Throwable;
 
 final class ProcessPractice
 {
-    public function __construct(private PracticeProvider $provider, private PracticeCompletion $completion) {}
+    public function __construct(private PracticeProvider $provider, private PracticeCompletion $completion, private PracticeAnswerCheck $answerCheck) {}
 
     public function handle(string $id, string $stage, int $repairs, int $attempt): void
     {
@@ -31,6 +32,11 @@ final class ProcessPractice
             return;
         }
         try {
+            if ($this->acceptsAnswer($operation)) {
+                $this->completion->acceptAnswer($operation);
+
+                return;
+            }
             $category = empty($operation->input['lookahead']) ? 'journal.practice.' : 'journal.practice.ahead.';
             $output = JournalUsage::entry($operation->session->entry, $category.$stage,
                 fn () => $this->provider->generate($stage, PracticeContext::forOperation($operation)));
@@ -43,5 +49,21 @@ final class ProcessPractice
             PracticeDispatch::fail($id, $stage, $repairs, $attempt);
             report($error);
         }
+    }
+
+    private function acceptsAnswer(PracticeOperation $operation): bool
+    {
+        if ($operation->stage !== 'feedback') {
+            return false;
+        }
+        $session = $operation->session;
+        $turns = $session->state['turns'];
+        // A reply after a clarification may depend on the conversation the full tutor sees.
+        if ((end($turns)['kind'] ?? null) !== 'question') {
+            return false;
+        }
+
+        return JournalUsage::entry($session->entry, 'journal.practice.answer_check',
+            fn () => $this->answerCheck->accepts($session->state['lesson']['exercise'], $operation->input['text']));
     }
 }

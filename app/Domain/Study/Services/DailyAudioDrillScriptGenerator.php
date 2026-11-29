@@ -320,7 +320,7 @@ class DailyAudioDrillScriptGenerator
         $selected = [];
 
         foreach ($availablePrompts as $prompt) {
-            $promptSeconds = $this->estimatedPromptDurationSeconds($prompt);
+            $promptSeconds = $this->estimatedPromptDurationSeconds($prompt, $voices);
             $nextSeconds = $estimatedSeconds + $promptSeconds;
             if ($this->shouldStopBeforePrompt($selected, [
                 'target' => $targetSeconds,
@@ -358,26 +358,18 @@ class DailyAudioDrillScriptGenerator
     }
 
     /**
-     * Recognition speaks Japanese three times and production twice. Each
-     * includes one English line, one recall pause, and its fixed pauses.
+     * Budget the same spoken units, cues, and pauses that will be rendered so
+     * pacing changes cannot drift from the selected edition length.
      *
      * @param  array{label: string, japanese: string, reading: string|null, english: string, source: string}  $prompt
      */
-    private function estimatedPromptDurationSeconds(array $prompt): float
+    private function estimatedPromptDurationSeconds(array $prompt, DailyAudioDrillVoices $voices): float
     {
-        $japaneseSeconds = $this->estimatedJapaneseSpeechSeconds($prompt['japanese']);
-        $englishSeconds = $this->estimatedEnglishSpeechSeconds($prompt['english']);
-        $productionPromptSeconds = $this->estimatedEnglishSpeechSeconds(
-            "How do you say \"{$prompt['english']}\"?",
-        );
+        $units = collect();
+        $this->pushRecognitionPrompt($units, $prompt, $voices);
+        $this->pushProductionPrompt($units, $prompt, $voices);
 
-        return self::DURATION_ESTIMATE_MULTIPLIER * (
-            ($japaneseSeconds * 5)
-            + $englishSeconds
-            + $productionPromptSeconds
-        ) + ($this->recallPauseSeconds($prompt['english']) * 2) + 6.6
-            + AudioCue::SingleBell->durationSeconds()
-            + (AudioCue::TwoToneChime->durationSeconds() * 2);
+        return $this->estimatedScriptDurationSeconds($units);
     }
 
     /** @param Collection<int, DailyAudioScriptUnit|AudioCueUnit> $units */
@@ -587,8 +579,16 @@ class DailyAudioDrillScriptGenerator
                 $voices->speaker,
                 self::JAPANESE_SPEECH_SPEED,
             ),
-            DailyAudioScriptUnit::pause(1.25),
+            DailyAudioScriptUnit::pause(3),
             DailyAudioScriptUnit::narration($prompt['english'], $voices->narrator),
+            DailyAudioScriptUnit::pause(4),
+            DailyAudioScriptUnit::targetLanguage(
+                $prompt['japanese'],
+                $prompt['reading'],
+                $prompt['english'],
+                $voices->speaker,
+                self::JAPANESE_SPEECH_SPEED,
+            ),
             DailyAudioScriptUnit::pause(2),
             DailyAudioScriptUnit::targetLanguage(
                 $prompt['japanese'],
@@ -597,9 +597,9 @@ class DailyAudioDrillScriptGenerator
                 $voices->speaker,
                 self::JAPANESE_SPEECH_SPEED,
             ),
-            DailyAudioScriptUnit::pause(0.35),
+            DailyAudioScriptUnit::pause(2),
             new AudioCueUnit(AudioCue::TwoToneChime),
-            DailyAudioScriptUnit::pause(0.65),
+            DailyAudioScriptUnit::pause(2),
         );
     }
 

@@ -22,6 +22,8 @@ final class ProcessPractice
         }
         $operation = PracticeOperation::find($id);
         if ($operation?->session?->entry === null) {
+            PracticeDispatch::fail($id, $stage, $repairs, $attempt);
+
             return;
         }
         try {

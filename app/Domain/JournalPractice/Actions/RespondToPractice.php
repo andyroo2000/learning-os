@@ -56,6 +56,7 @@ final class RespondToPractice
         $operation = DB::transaction(function () use ($session): ?PracticeOperation {
             $locked = PracticeSession::lockForUpdate()->findOrFail($session->id);
             abort_if($locked->entry === null, 404);
+            PracticeDispatch::expire($locked->pending_id);
             $operation = PracticeOperation::find($locked->pending_id);
             if ($operation?->status === 'failed') {
                 $this->requeue($operation);
@@ -76,6 +77,7 @@ final class RespondToPractice
         if ($operation->stage === 'review') {
             $operation->stage = 'lesson';
             $operation->repairs = 0;
+            $operation->draft = null;
         }
         $operation->forceFill(['status' => 'queued', 'error' => null, 'attempt' => $operation->attempt + 1])->save();
     }

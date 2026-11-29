@@ -36,6 +36,7 @@ final class PracticeEvents
         if (DB::connection()->getDriverName() !== 'pgsql') {
             return self::pending($session, $version) ? 'retry' : 'changed';
         }
+        // LISTEN and advisory locks require a direct or session-pooled database connection.
         // Leave API workers available for Submit on the two-core deployment.
         // Excess streams use a delayed reconciliation until a listener is free.
         $slot = self::claimSlot();
@@ -46,20 +47,25 @@ final class PracticeEvents
         try {
             DB::statement('LISTEN '.$channel);
             // Subscribe before checking state so even a completion during connect is observed.
-            if (self::pending($session, $version)) {
-                $pdo = DB::connection()->getPdo();
-                if ($pdo instanceof Pgsql) {
-                    $pdo->getNotify(PDO::FETCH_ASSOC, 12000);
-                } else {
-                    $pdo->pgsqlGetNotify(PDO::FETCH_ASSOC, 12000);
-                }
+            if (! self::pending($session, $version) || self::notified()) {
+                return 'changed';
             }
 
-            return 'changed';
+            return self::pending($session, $version) ? 'timeout' : 'changed';
         } finally {
             DB::statement('UNLISTEN '.$channel);
             DB::select('SELECT pg_advisory_unlock(715023, ?)', [$slot]);
         }
+    }
+
+    private static function notified(): bool
+    {
+        $pdo = DB::connection()->getPdo();
+        $notice = $pdo instanceof Pgsql
+            ? $pdo->getNotify(PDO::FETCH_ASSOC, 12000)
+            : $pdo->pgsqlGetNotify(PDO::FETCH_ASSOC, 12000);
+
+        return $notice !== false;
     }
 
     private static function claimSlot(): ?int

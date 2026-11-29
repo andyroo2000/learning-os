@@ -185,6 +185,26 @@ class PracticeLookaheadTest extends PracticeTestCase
         $this->assertNotSame($slot->id, $this->slot($session)->id);
     }
 
+    public function test_failed_inline_grade_can_retry_and_queue_feedback_for_the_same_answer(): void
+    {
+        $session = $this->start();
+        $answer = 'たのしかったです。';
+        $checker = $this->mock(PracticeAnswerCheck::class);
+        $checker->shouldReceive('accepts')->once()->ordered()->andThrow(new \RuntimeException('Grader interrupted'));
+        $checker->shouldReceive('accepts')->once()->ordered()->andReturn(false);
+        $this->turn($session, 'answer', ['text' => $answer])->assertOk()
+            ->assertJsonPath('data.busy', false)->assertJsonPath('data.pendingText', $answer)
+            ->assertJsonPath('data.error', 'The tutor could not finish. Your progress is saved. Please retry.');
+        $pending = PracticeSession::findOrFail($session['id'])->pending_id;
+        $this->assertSame('failed', PracticeOperation::findOrFail($pending)->status);
+
+        $this->postJson('/api/journal/practice/'.$session['id'].'/retry')->assertOk()
+            ->assertJsonPath('data.busy', true)->assertJsonPath('data.error', null);
+        $op = PracticeOperation::findOrFail($pending);
+        $this->assertSame(['queued', 'feedback', 2], [$op->status, $op->stage, $op->attempt]);
+        Queue::assertPushed(GenerateJournalPractice::class, 2); // lookahead and one tutor grade
+    }
+
     public function test_a_late_acceptance_cannot_publish_into_a_retried_turn(): void
     {
         $session = $this->start();

@@ -39,7 +39,7 @@ class PracticeController extends Controller
 
         return response()->stream(static function () use ($practice, $input): void {
             $event = PracticeEvents::wait($practice, (int) $input['version']);
-            echo "data: {$event}\n\n";
+            echo "retry: 4000\ndata: {$event}\n\n";
         }, 200, ['Content-Type' => 'text/event-stream', 'Cache-Control' => 'no-store, no-transform', 'X-Accel-Buffering' => 'no']);
     }
 

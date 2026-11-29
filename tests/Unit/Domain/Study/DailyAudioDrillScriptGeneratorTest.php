@@ -62,13 +62,13 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
             'fallbackPromptCount' => 0,
             'missingCueCount' => 0,
             'totalPromptCount' => 5,
-            'unitCount' => 120,
-            'l2UnitCount' => 25,
-            'l2UnitsWithReadingCount' => 25,
+            'unitCount' => 130,
+            'l2UnitCount' => 30,
+            'l2UnitsWithReadingCount' => 30,
             'l2UnitsMissingReadingCount' => 0,
             'targetDurationMinutes' => 30,
             'availablePromptCount' => 5,
-            'estimatedDurationSeconds' => 249,
+            'estimatedDurationSeconds' => 305,
             'durationContentExhausted' => true,
         ], $result->metadata);
     }
@@ -87,18 +87,22 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
             ->whereIn('type', ['L2', 'narration_L1'])
             ->values();
 
-        $this->assertSame(['L2', 'L2', 'narration_L1', 'L2'], $spoken->take(4)->pluck('type')->all());
+        $this->assertSame(['L2', 'L2', 'narration_L1', 'L2', 'L2'], $spoken->take(5)->pluck('type')->all());
         $japanese = $spoken->first();
         $this->assertSame($japanese['text'], $spoken[1]['text']);
         $this->assertSame($japanese['text'], $spoken[3]['text']);
+        $this->assertSame($japanese['text'], $spoken[4]['text']);
+        $this->assertSame($japanese['reading'], $spoken[4]['reading']);
+        $this->assertSame($japanese['translation'], $spoken[4]['translation']);
+        $this->assertSame(1.0, $spoken[4]['speed']);
         $this->assertSame($japanese['reading'], $spoken[3]['reading']);
         $this->assertSame($japanese['translation'], $spoken[2]['text']);
         $this->assertSame($japanese['translation'], $spoken[3]['translation']);
         $this->assertSame(1.0, $spoken[3]['speed']);
         $this->assertSame('fishaudio:english', $spoken[2]['voiceId']);
         // The production section still asks in English before two Japanese readings.
-        $this->assertSame('How do you say "'.$spoken[2]['text'].'"?', $spoken[5]['text']);
-        $this->assertSame(['narration_L1', 'L2', 'L2'], $spoken->slice(5, 3)->pluck('type')->all());
+        $this->assertSame('How do you say "'.$spoken[2]['text'].'"?', $spoken[6]['text']);
+        $this->assertSame(['narration_L1', 'L2', 'L2'], $spoken->slice(6, 3)->pluck('type')->all());
     }
 
     #[DataProvider('recognitionResponses')]
@@ -116,13 +120,38 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
 
         $this->assertSame([
             'narration_L1', 'pause:single-bell', 'pause:1',
-            'L2', 'pause:4', 'L2', 'pause:1.25', 'narration_L1', 'pause:2', 'L2',
-            'pause:0.35', 'pause:two-tone-chime', 'pause:0.65',
+            'L2', 'pause:4', 'L2', 'pause:3', 'narration_L1', 'pause:4',
+            'L2', 'pause:2', 'L2', 'pause:2', 'pause:two-tone-chime', 'pause:2',
             'narration_L1', 'pause:single-bell', 'pause:1',
             'narration_L1', 'pause:0.35', 'pause:single-bell', 'pause:4',
             'L2', 'pause:1', 'L2', 'pause:0.35', 'pause:two-tone-chime', 'pause:0.65',
             'narration_L1',
         ], $sequence);
+    }
+
+    #[DataProvider('recallPauseExamples')]
+    public function test_first_to_second_japanese_pause_keeps_its_existing_timing(string $english, float $seconds): void
+    {
+        $result = $this->generatorReturning(['items' => []])->generate(
+            [$this->atom(['english' => $english])], 'fishaudio:english', 'ja-JP-Wavenet-C',
+        );
+        $recognition = collect($result->scriptUnits())
+            ->skipUntil(fn (array $unit): bool => $unit['type'] === 'L2')
+            ->values();
+
+        $this->assertSame('pause', $recognition[1]['type']);
+        $this->assertSame($seconds, $recognition[1]['seconds']);
+        $this->assertSame('L2', $recognition[2]['type']);
+    }
+
+    public static function recallPauseExamples(): array
+    {
+        return [
+            'short word' => ['prices', 4.0],
+            'short sentence' => ['The cost of living is high here.', 5.5],
+            'medium sentence' => ['The cost of living in this town has become much higher.', 7.0],
+            'long sentence' => ['The cost of living in this town has become much higher, so I am thinking about moving somewhere else.', 9.0],
+        ];
     }
 
     public static function recognitionResponses(): array
@@ -297,7 +326,7 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
         );
         $l2Units = collect($result->scriptUnits())->where('type', 'L2');
 
-        $this->assertCount(5, $l2Units);
+        $this->assertCount(6, $l2Units);
         $this->assertSame(
             ['北海道に行きました。'],
             $l2Units->pluck('text')->unique()->values()->all(),
@@ -326,6 +355,7 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
             $atoms,
             'fishaudio:english',
             'ja-JP-Wavenet-C',
+            targetDurationMinutes: 60,
         );
         $l2Text = collect($result->scriptUnits())->where('type', 'L2')->pluck('text');
 

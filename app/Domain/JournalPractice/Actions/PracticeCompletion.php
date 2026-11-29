@@ -42,9 +42,7 @@ final class PracticeCompletion
             return;
         }
         $state = $this->state($session->state, $current, $output);
-        if ($state['phase'] === 'exercise' && ! isset($state['aheadId'])) {
-            PracticeLookahead::reserve($session, $state);
-        }
+        PracticeLookahead::refill($session, $state);
         $session->forceFill(['state' => $state, 'version' => $session->version + 1, 'pending_id' => null])->save();
     }
 

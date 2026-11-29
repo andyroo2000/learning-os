@@ -9,6 +9,8 @@ use App\Domain\JournalPractice\Services\PracticeProvider;
 use App\Domain\JournalPractice\Support\ReviewedAnswer;
 use App\Jobs\GenerateJournalPractice;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 class PracticeLookaheadTest extends PracticeTestCase
 {
@@ -70,17 +72,97 @@ class PracticeLookaheadTest extends PracticeTestCase
             ->assertJsonPath('data.version', $waiting['version'] + 1)->assertJsonCount(4, 'data.state.turns');
     }
 
-    public function test_unmatched_answer_goes_to_tutor_and_obsolete_review_cannot_publish(): void
+    private function finishGrading(array $session, string $answer): array
+    {
+        $this->turn($session, 'answer', ['text' => $answer])->assertOk()->assertJsonPath('data.busy', true);
+        $saved = PracticeSession::findOrFail($session['id']);
+        $feedback = PracticeOperation::findOrFail($saved->pending_id);
+        $this->assertSame('feedback', $feedback->stage);
+        $this->runStage($feedback);
+
+        return $this->getJson('/api/journal/practice/'.$session['id'])->assertOk()->assertJsonPath('data.busy', false)
+            ->assertJsonPath('data.state.phase', 'feedback')->assertJsonPath('data.state.turns.1.text', $answer)->json('data');
+    }
+
+    public static function tutorGrades(): array
+    {
+        return ['tutor accepts a different answer' => [true], 'tutor corrects an answer' => [false]];
+    }
+
+    #[DataProvider('tutorGrades')]
+    public function test_another_example_after_grading_immediately_reuses_the_reviewed_question(bool $correct): void
+    {
+        $session = $this->start();
+        $slot = $this->slot($session);
+        $lesson = PracticeFixture::lesson();
+        $lesson['exercise']['instruction'] = 'Tell me about a different film.';
+        $answer = $correct ? 'とてもおもしろかったです。' : 'そこへへ';
+        $feedback = PracticeFixture::feedback($answer);
+        $feedback['correct'] = $correct;
+        if (! $correct) {
+            $feedback['message'] = 'Use the particle once.';
+            $feedback['segments'][0]['reading'] = 'そこへ';
+            $feedback['segments'][] = ['reading' => 'へ', 'kind' => 'correction', 'suggestionReading' => '',
+                'replacementReading' => '', 'explanationReading' => 'The particle is repeated.'];
+        }
+        $provider = $this->mock(PracticeProvider::class);
+        $provider->shouldReceive('generate')->once()->with('lesson', \Mockery::any())->andReturn($lesson);
+        $provider->shouldReceive('generate')->once()->with('review', \Mockery::any())->andReturn(['approved' => true, 'issues' => '']);
+        $provider->shouldReceive('generate')->once()->with('feedback', \Mockery::any())->andReturn($feedback);
+        $this->runStage($slot);
+        $this->runStage($slot);
+        $graded = $this->finishGrading($session, $answer);
+        $this->assertSame($slot->id, $this->slot($graded)->id);
+        $request = ['requestId' => (string) Str::uuid()];
+        $next = $this->turn($graded, 'another', $request)->assertOk()->assertJsonPath('data.busy', false)
+            ->assertJsonPath('data.state.turns.2.text', $feedback['message'])
+            ->assertJsonPath('data.state.turns.3.text', $lesson['exercise']['instruction'])->json('data');
+        $this->turn($graded, 'another', $request)->assertOk()->assertJsonPath('data.version', $next['version'])->assertJsonCount(4, 'data.state.turns');
+        $this->assertNotSame($slot->id, $this->slot($next)->id);
+        Queue::assertPushed(GenerateJournalPractice::class, 4); // original exercise + review, grading, one refill
+    }
+
+    public function test_another_example_after_feedback_adopts_a_review_in_progress(): void
     {
         $session = $this->start();
         $slot = $this->slot($session);
         $this->runStage($slot);
-        $this->turn($session, 'answer', ['text' => 'おもしろくなかったです。'])->assertOk()->assertJsonPath('data.busy', true);
+        $graded = $this->finishGrading($session, 'おもしろくなかったです。');
+        $this->turn($graded, 'another')->assertOk()->assertJsonPath('data.busy', true)->assertJsonCount(3, 'data.state.turns');
+        $this->assertSame($slot->id, PracticeSession::findOrFail($session['id'])->pending_id);
+        $this->runStage($slot);
+        $this->getJson('/api/journal/practice/'.$session['id'])->assertOk()->assertJsonCount(4, 'data.state.turns')->assertJsonPath('data.busy', false);
+        Queue::assertPushed(GenerateJournalPractice::class, 4);
+    }
+
+    public function test_lookahead_finishing_during_grading_leaves_the_tutors_feedback_pending(): void
+    {
+        $session = $this->start();
+        $slot = $this->slot($session);
+        $this->runStage($slot);
+        $this->turn($session, 'answer', ['text' => 'たのしかったです。'])->assertOk()->assertJsonPath('data.busy', true);
         $this->runStage($slot);
         $saved = PracticeSession::findOrFail($session['id']);
+        $this->assertSame('done', $slot->fresh()->status);
+        $this->assertSame($slot->id, $saved->state['aheadId']);
         $this->assertSame('feedback', PracticeOperation::findOrFail($saved->pending_id)->stage);
         $this->assertCount(1, $saved->state['turns']);
-        $this->assertArrayNotHasKey('aheadId', $saved->state);
+    }
+
+    public function test_legacy_feedback_without_a_prepared_question_starts_one_after_grading(): void
+    {
+        $session = $this->start();
+        $saved = PracticeSession::findOrFail($session['id']);
+        $state = $saved->state;
+        unset($state['aheadId']);
+        $saved->forceFill(['state' => $state])->save();
+        $graded = $this->finishGrading($session, 'たのしかったです。');
+        $this->assertSame('queued', $this->slot($graded)->status);
+        $state = $saved->refresh()->state;
+        $state['turns'] = array_fill(0, 159, $state['turns'][0]);
+        $saved->forceFill(['state' => $state])->save();
+        $this->turn($graded, 'another')->assertUnprocessable();
+        $this->turn($graded, 'finish')->assertOk()->assertJsonPath('data.state.phase', 'complete');
     }
 
     public function test_failed_lookahead_is_replaced_once_and_the_saved_match_stays_visible(): void

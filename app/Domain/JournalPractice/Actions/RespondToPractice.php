@@ -44,12 +44,14 @@ final class RespondToPractice
         $operation = new PracticeOperation;
         $operation->forceFill(['id' => $input['requestId'], 'session_id' => $session->id, 'input' => $input,
             'stage' => $stage ?? 'local', 'status' => $stage === null ? 'done' : 'queued', 'repairs' => 0, 'attempt' => 1])->save();
-        if ($matched) {
-            PracticeLookahead::accept($session, $input);
+        if ($matched || $action === 'another') {
+            PracticeLookahead::advance($session, $matched ? ReviewedAnswer::acknowledge($state, $input) : $state);
 
             return $operation;
         }
-        PracticeLookahead::discard($state);
+        if (in_array($action, ['next', 'finish', 'restart', 'select'], true)) {
+            PracticeLookahead::discard($state);
+        }
         if ($action === 'ready') {
             PracticeLookahead::reserve($session, $state);
         }

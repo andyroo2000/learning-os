@@ -97,7 +97,8 @@ class DailyAudioCueAssemblyTest extends TestCase
         $audio = new DailyAudioAudioProcessor;
         foreach (AudioCue::cases() as $cue) {
             $this->assertFileExists($cue->path());
-            $this->assertEqualsWithDelta($cue->durationSeconds(), $audio->duration($cue->path()), 0.03);
+            // ffprobe versions differ on counting MP3 encoder padding (up to two frames).
+            $this->assertEqualsWithDelta($cue->durationSeconds(), $audio->duration($cue->path()), 2 * 1152 / 44100);
             $this->assertLessThan(0.29, $this->measuredPeak($cue->path(), 0));
             $this->assertSame([
                 'type' => 'pause', 'label' => $cue->value, 'seconds' => $cue->durationSeconds(),

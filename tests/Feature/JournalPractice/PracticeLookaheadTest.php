@@ -178,32 +178,28 @@ class PracticeLookaheadTest extends PracticeTestCase
         $this->mock(PracticeAnswerCheck::class)->shouldReceive('accepts')->once()->with(\Mockery::type('array'), $answer)->andReturn(true);
         $this->mock(PracticeProvider::class)->shouldNotReceive('generate');
         $request = ['text' => $answer, 'requestId' => (string) Str::uuid()];
-        $this->turn($session, 'answer', $request)->assertOk()->assertJsonPath('data.busy', true);
-        $pending = PracticeOperation::findOrFail(PracticeSession::findOrFail($session['id'])->pending_id);
-        $this->runStage($pending);
-        $this->runStage($pending);
-        $this->turn($session, 'answer', $request)->assertOk()->assertJsonPath('data.busy', false)
+        $result = $this->turn($session, 'answer', $request)->assertOk()->assertJsonPath('data.busy', false)
             ->assertJsonPath('data.state.turns.1.text', $answer)->assertJsonPath('data.state.turns.2.kind', 'correct')
-            ->assertJsonPath('data.state.turns.3.kind', 'question')->assertJsonCount(4, 'data.state.turns');
+            ->assertJsonPath('data.state.turns.3.kind', 'question')->assertJsonCount(4, 'data.state.turns')->json('data');
+        $this->turn($session, 'answer', $request)->assertOk()->assertJsonPath('data.version', $result['version']);
         $this->assertNotSame($slot->id, $this->slot($session)->id);
     }
 
     public function test_a_late_acceptance_cannot_publish_into_a_retried_turn(): void
     {
         $session = $this->start();
-        $this->turn($session, 'answer', ['text' => 'とてもおもしろかったです。'])->assertOk();
         $saved = PracticeSession::findOrFail($session['id']);
-        $pending = PracticeOperation::findOrFail($saved->pending_id);
-        $this->mock(PracticeAnswerCheck::class)->shouldReceive('accepts')->once()->andReturnUsing(function () use ($pending) {
-            PracticeOperation::whereKey($pending->id)->update(['status' => 'queued', 'attempt' => $pending->attempt + 1]);
+        $this->mock(PracticeAnswerCheck::class)->shouldReceive('accepts')->once()->andReturnUsing(function () use ($saved) {
+            $saved->refresh();
+            PracticeOperation::whereKey($saved->pending_id)->update(['status' => 'queued', 'attempt' => 2]);
 
             return true;
         });
-        $this->runStage($pending);
-        $this->assertSame('queued', $pending->refresh()->status);
+        $this->turn($session, 'answer', ['text' => 'とてもおもしろかったです。'])->assertOk()->assertJsonPath('data.busy', true);
+        $this->assertSame('queued', PracticeOperation::findOrFail($saved->pending_id)->status);
         $this->assertSame($saved->version, $saved->fresh()->version);
         $this->assertSame($saved->state, $saved->fresh()->state);
-        $this->assertSame($pending->id, $saved->fresh()->pending_id);
+        $this->assertSame($saved->pending_id, $saved->fresh()->pending_id);
     }
 
     public function test_reply_after_a_clarification_is_graded_with_the_conversation(): void
@@ -224,7 +220,6 @@ class PracticeLookaheadTest extends PracticeTestCase
         $saved->forceFill(['state' => $state])->save();
         $this->mock(PracticeAnswerCheck::class)->shouldReceive('accepts')->once()->andReturn(true);
         $this->turn($session, 'answer', ['text' => 'とても面白かったです。'])->assertOk();
-        $this->runStage(PracticeOperation::findOrFail($saved->refresh()->pending_id));
         $this->assertNull($saved->refresh()->pending_id);
         $this->assertSame('correct', $saved->state['turns'][158]['kind']);
         $this->assertArrayNotHasKey('aheadId', $saved->state);

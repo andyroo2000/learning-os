@@ -2,11 +2,11 @@
 
 namespace App\Domain\Study\Services;
 
-use App\Domain\Study\Results\DailyAudioScriptUnit;
 use App\Domain\Study\Results\DailyAudioTrackAssemblyResult;
 use App\Domain\Study\Support\DailyAudioGenerationProgress;
 use App\Domain\Study\Support\DailyAudioPracticeGeneration;
 use App\Domain\Study\Support\DailyAudioPracticeId;
+use App\Support\Audio\AudioScriptUnit;
 use App\Support\Audio\AudioTrackAssembler;
 use App\Support\Audio\AudioTrackAssemblyRequest;
 use InvalidArgumentException;
@@ -20,7 +20,7 @@ class DailyAudioTrackAssembler
         private readonly DailyAudioAudioProcessor $audio,
     ) {}
 
-    /** @param iterable<int, DailyAudioScriptUnit> $scriptUnits */
+    /** @param iterable<int, AudioScriptUnit> $scriptUnits */
     public function assemble(
         string $practiceId,
         string $trackId,

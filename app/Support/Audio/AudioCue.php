@@ -1,0 +1,23 @@
+<?php
+
+namespace App\Support\Audio;
+
+enum AudioCue: string
+{
+    case SingleBell = 'single-bell';
+    case TwoToneChime = 'two-tone-chime';
+
+    public function path(): string
+    {
+        return resource_path('audio/cues/'.$this->value.'.mp3');
+    }
+
+    public function durationSeconds(): float
+    {
+        // Includes MP3 padding; assembly measures the bundled file for exact timing.
+        return match ($this) {
+            self::SingleBell => 2.38,
+            self::TwoToneChime => 2.98,
+        };
+    }
+}

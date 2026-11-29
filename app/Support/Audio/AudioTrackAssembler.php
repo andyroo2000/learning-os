@@ -233,6 +233,17 @@ class AudioTrackAssembler
      */
     private function pauseSegment(AudioScriptUnit $unit, array $workspace, array &$silences): array
     {
+        if ($unit instanceof AudioCueUnit) {
+            $key = 'cue:'.$unit->cue->value;
+
+            // Bundled cues are already encoded and softened. Speech normalization
+            // would raise their level and flatten the natural ringing tail.
+            return $silences[$key] ??= [
+                'path' => $unit->cue->path(),
+                'duration' => $this->audio->duration($unit->cue->path()),
+            ];
+        }
+
         $seconds = $unit->audioPauseSeconds()
             ?? throw new InvalidArgumentException("{$workspace['request']->label} pause duration is missing.");
         $cacheKey = number_format($seconds, 3, '.', '');

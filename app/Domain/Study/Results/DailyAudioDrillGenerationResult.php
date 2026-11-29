@@ -2,12 +2,13 @@
 
 namespace App\Domain\Study\Results;
 
+use App\Support\Audio\AudioCueUnit;
 use Illuminate\Support\Collection;
 
 final readonly class DailyAudioDrillGenerationResult
 {
     /**
-     * @param  Collection<int, DailyAudioScriptUnit>  $units
+     * @param  Collection<int, DailyAudioScriptUnit|AudioCueUnit>  $units
      * @param  array{
      *     enhancedAtomCount: int,
      *     generatedPromptCount: int,
@@ -35,7 +36,7 @@ final readonly class DailyAudioDrillGenerationResult
     public function scriptUnits(): array
     {
         return $this->units
-            ->map(fn (DailyAudioScriptUnit $unit): array => $unit->toArray())
+            ->map(fn (DailyAudioScriptUnit|AudioCueUnit $unit): array => $unit->toArray())
             ->values()
             ->all();
     }

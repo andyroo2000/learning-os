@@ -10,6 +10,9 @@ use App\Domain\Study\Support\DailyAudioDrillVoices;
 use App\Domain\Study\Support\DailyAudioJapaneseText;
 use App\Domain\Study\Support\DailyAudioPracticeGeneration;
 use App\Domain\Study\Support\DailyAudioVoiceRotation;
+use App\Support\Audio\AudioCue;
+use App\Support\Audio\AudioCueUnit;
+use App\Support\Audio\AudioScriptUnit;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
 
@@ -130,7 +133,7 @@ class DailyAudioDrillScriptGenerator
         return new DailyAudioDrillGenerationResult(DailyAudioVoiceRotation::apply($units), $metadata);
     }
 
-    /** @return Collection<int, DailyAudioScriptUnit> */
+    /** @return Collection<int, DailyAudioScriptUnit|AudioCueUnit> */
     private function initialUnits(DailyAudioDrillVoices $voices): Collection
     {
         return collect([
@@ -139,6 +142,7 @@ class DailyAudioDrillScriptGenerator
                 "Daily Audio Practice. We'll start with recognition drills, then switch to production drills.",
                 $voices->narrator,
             ),
+            new AudioCueUnit(AudioCue::SingleBell),
             DailyAudioScriptUnit::pause(1),
         ]);
     }
@@ -194,7 +198,7 @@ class DailyAudioDrillScriptGenerator
     }
 
     /**
-     * @param  Collection<int, DailyAudioScriptUnit>  $units
+     * @param  Collection<int, DailyAudioScriptUnit|AudioCueUnit>  $units
      * @param  list<array{label: string, japanese: string, reading: string|null, english: string, source: 'generated'|'fallback'}>  $prompts
      */
     private function appendDrills(Collection $units, array $prompts, DailyAudioDrillVoices $voices): void
@@ -210,6 +214,7 @@ class DailyAudioDrillScriptGenerator
                 'Now the order reverses. Listen to the English prompt, then say the Japanese before the answer.',
                 $voices->narrator,
             ),
+            new AudioCueUnit(AudioCue::SingleBell),
             DailyAudioScriptUnit::pause(1),
         );
         foreach ($prompts as $prompt) {
@@ -223,7 +228,7 @@ class DailyAudioDrillScriptGenerator
     }
 
     /**
-     * @param  Collection<int, DailyAudioScriptUnit>  $units
+     * @param  Collection<int, DailyAudioScriptUnit|AudioCueUnit>  $units
      * @param  array{prompts: list<array{label: string, japanese: string, reading: string|null, english: string, source: 'generated'|'fallback'}>, available_prompts: list<array{label: string, japanese: string, reading: string|null, english: string, source: 'generated'|'fallback'}>, built: array{ladders: list<list<array{label: string, japanese: string, reading: string|null, english: string, source: 'generated'|'fallback'}>>, enhanced_count: int, missing_cue_count: int}}  $script
      * @return array<string, int|bool>
      */
@@ -236,7 +241,7 @@ class DailyAudioDrillScriptGenerator
         $availablePrompts = $script['available_prompts'];
         $built = $script['built'];
         $l2Units = $units->filter(
-            static fn (DailyAudioScriptUnit $unit): bool => $unit->type === 'L2',
+            static fn (AudioScriptUnit $unit): bool => $unit->audioType() === 'L2',
         );
         $l2UnitsMissingReading = $l2Units->filter(
             static fn (DailyAudioScriptUnit $unit): bool => $unit->reading === null,
@@ -301,11 +306,13 @@ class DailyAudioDrillScriptGenerator
                 "Daily Audio Practice. We'll start with recognition drills, then switch to production drills.",
                 $voices->narrator,
             ),
+            new AudioCueUnit(AudioCue::SingleBell),
             DailyAudioScriptUnit::pause(1),
             DailyAudioScriptUnit::narration(
                 'Now the order reverses. Listen to the English prompt, then say the Japanese before the answer.',
                 $voices->narrator,
             ),
+            new AudioCueUnit(AudioCue::SingleBell),
             DailyAudioScriptUnit::pause(1),
             DailyAudioScriptUnit::narration('Drill track complete. Nice work.', $voices->narrator),
         ]);
@@ -368,19 +375,21 @@ class DailyAudioDrillScriptGenerator
             ($japaneseSeconds * 5)
             + $englishSeconds
             + $productionPromptSeconds
-        ) + ($this->recallPauseSeconds($prompt['english']) * 2) + 8.75;
+        ) + ($this->recallPauseSeconds($prompt['english']) * 2) + 6.6
+            + AudioCue::SingleBell->durationSeconds()
+            + (AudioCue::TwoToneChime->durationSeconds() * 2);
     }
 
-    /** @param Collection<int, DailyAudioScriptUnit> $units */
+    /** @param Collection<int, DailyAudioScriptUnit|AudioCueUnit> $units */
     private function estimatedScriptDurationSeconds(Collection $units): float
     {
-        return $units->sum(function (DailyAudioScriptUnit $unit): float {
-            return match ($unit->type) {
-                'pause' => $unit->seconds ?? 0,
+        return $units->sum(function (AudioScriptUnit $unit): float {
+            return match ($unit->audioType()) {
+                'pause' => $unit->audioPauseSeconds() ?? 0,
                 'L2' => self::DURATION_ESTIMATE_MULTIPLIER
-                    * $this->estimatedJapaneseSpeechSeconds($unit->text ?? ''),
+                    * $this->estimatedJapaneseSpeechSeconds($unit->audioText() ?? ''),
                 'narration_L1' => self::DURATION_ESTIMATE_MULTIPLIER
-                    * $this->estimatedEnglishSpeechSeconds($unit->text ?? ''),
+                    * $this->estimatedEnglishSpeechSeconds($unit->audioText() ?? ''),
                 default => 0,
             };
         });
@@ -553,7 +562,7 @@ class DailyAudioDrillScriptGenerator
     }
 
     /**
-     * @param  Collection<int, DailyAudioScriptUnit>  $units
+     * @param  Collection<int, DailyAudioScriptUnit|AudioCueUnit>  $units
      * @param  array{label: string, japanese: string, reading: string|null, english: string, source: string}  $prompt
      */
     private function pushRecognitionPrompt(
@@ -588,12 +597,14 @@ class DailyAudioDrillScriptGenerator
                 $voices->speaker,
                 self::JAPANESE_SPEECH_SPEED,
             ),
-            DailyAudioScriptUnit::pause(2),
+            DailyAudioScriptUnit::pause(0.35),
+            new AudioCueUnit(AudioCue::TwoToneChime),
+            DailyAudioScriptUnit::pause(0.65),
         );
     }
 
     /**
-     * @param  Collection<int, DailyAudioScriptUnit>  $units
+     * @param  Collection<int, DailyAudioScriptUnit|AudioCueUnit>  $units
      * @param  array{label: string, japanese: string, reading: string|null, english: string, source: string}  $prompt
      */
     private function pushProductionPrompt(
@@ -607,6 +618,8 @@ class DailyAudioDrillScriptGenerator
                 "How do you say \"{$prompt['english']}\"?",
                 $voices->narrator,
             ),
+            DailyAudioScriptUnit::pause(0.35),
+            new AudioCueUnit(AudioCue::SingleBell),
             DailyAudioScriptUnit::pause($this->recallPauseSeconds($prompt['english'])),
             DailyAudioScriptUnit::targetLanguage(
                 $prompt['japanese'],
@@ -623,7 +636,9 @@ class DailyAudioDrillScriptGenerator
                 $voices->speaker,
                 self::JAPANESE_SPEECH_SPEED,
             ),
-            DailyAudioScriptUnit::pause(2.5),
+            DailyAudioScriptUnit::pause(0.35),
+            new AudioCueUnit(AudioCue::TwoToneChime),
+            DailyAudioScriptUnit::pause(0.65),
         );
     }
 

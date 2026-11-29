@@ -62,13 +62,13 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
             'fallbackPromptCount' => 0,
             'missingCueCount' => 0,
             'totalPromptCount' => 5,
-            'unitCount' => 150,
+            'unitCount' => 205,
             'l2UnitCount' => 30,
             'l2UnitsWithReadingCount' => 30,
             'l2UnitsMissingReadingCount' => 0,
             'targetDurationMinutes' => 30,
             'availablePromptCount' => 5,
-            'estimatedDurationSeconds' => 390,
+            'estimatedDurationSeconds' => 433,
             'durationContentExhausted' => true,
         ], $result->metadata);
     }
@@ -105,8 +105,8 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
         $this->assertSame(['narration_L1', 'L2', 'L2'], $spoken->slice(6, 3)->pluck('type')->all());
     }
 
-    #[DataProvider('recognitionClockResponses')]
-    public function test_bells_and_clocks_bracket_sections_and_items(array $response, string $clockLabel): void
+    #[DataProvider('recognitionResponses')]
+    public function test_bells_and_clocks_bracket_sections_and_items(array $response): void
     {
         $result = $this->generatorReturning($response)->generate(
             [$this->atom()], 'fishaudio:english', 'ja-JP-Wavenet-C',
@@ -120,52 +120,27 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
 
         $this->assertSame([
             'narration_L1', 'pause:single-bell', 'pause:1',
-            'L2', 'pause:0.25', 'pause:'.$clockLabel, 'pause:0.75',
-            'L2', 'pause:4', 'narration_L1', 'pause:4', 'L2', 'pause:3', 'L2', 'pause:2', 'pause:two-tone-chime', 'pause:2',
+            'L2', 'pause:8', 'pause:four-ticks', 'L2', 'pause:3', 'pause:1',
+            'narration_L1', 'pause:0.35', 'pause:four-ticks', 'L2', 'pause:0.55',
+            'pause:four-ticks', 'L2', 'pause:0.35', 'pause:two-tone-chime', 'pause:3', 'pause:1',
             'narration_L1', 'pause:single-bell', 'pause:1',
             'narration_L1', 'pause:0.35', 'pause:single-bell', 'pause:0.25',
-            'pause:'.$clockLabel, 'pause:0.75', 'L2', 'pause:3', 'L2', 'pause:0.35', 'pause:two-tone-chime', 'pause:0.65',
-            'narration_L1',
+            'pause:8', 'pause:four-ticks', 'L2', 'pause:0.55', 'pause:four-ticks', 'L2',
+            'pause:0.35', 'pause:two-tone-chime', 'pause:3', 'pause:1', 'narration_L1',
         ], $sequence);
     }
 
-    #[DataProvider('thinkingTimeExamples')]
-    public function test_both_sections_scale_thinking_time_with_the_prompt(string $english, string $label, float $seconds): void
+    public function test_b_timing_uses_twelve_second_windows_for_words_and_sentences(): void
     {
-        $result = $this->generatorReturning(['items' => []])->generate(
-            [$this->atom(['english' => $english])], 'fishaudio:english', 'ja-JP-Wavenet-C',
-        );
-        $clocks = collect($result->scriptUnits())
-            ->filter(fn (array $unit): bool => str_starts_with($unit['label'] ?? '', 'thinking-clock'))
-            ->values();
-
-        $this->assertCount(2, $clocks);
-        foreach ($clocks as $clock) {
-            $this->assertSame(['type' => 'pause', 'label' => $label, 'seconds' => $seconds], $clock);
+        foreach (['prices', 'The living costs in this town have become much higher recently.'] as $english) {
+            $result = $this->generatorReturning(['items' => []])->generate(
+                [$this->atom(['english' => $english])], 'fishaudio:english', 'ja-JP-Wavenet-C',
+            );
+            $script = collect($result->scriptUnits());
+            $this->assertCount(2, $script->where('seconds', 8));
+            $this->assertCount(5, $script->where('label', 'four-ticks'));
+            $this->assertCount(0, $script->filter(fn (array $u): bool => str_starts_with($u['label'] ?? '', 'thinking-clock')));
         }
-    }
-
-    public static function thinkingTimeExamples(): array
-    {
-        return [
-            'single word' => ['prices', 'thinking-clock-word', 6.03],
-            'two words' => ['living costs', 'thinking-clock-phrase', 8.05],
-            'five words' => ['Living costs are high here.', 'thinking-clock-phrase', 8.05],
-            'six words' => ['The living costs are high here.', 'thinking-clock-sentence', 12.04],
-            'twelve words' => ['The cost of living in this town has become much higher recently.', 'thinking-clock-sentence', 12.04],
-            'thirteen words' => ['The cost of living in this town has become so much higher recently.', 'thinking-clock-long-sentence', 16.04],
-            'mixed whitespace' => ["  living\t costs\n", 'thinking-clock-phrase', 8.05],
-        ];
-    }
-
-    public static function recognitionClockResponses(): array
-    {
-        $responses = self::recognitionResponses();
-
-        return [
-            'fallback word' => [$responses['fallback'][0], 'thinking-clock-word'],
-            'enhanced sentence' => [$responses['enhanced'][0], 'thinking-clock-phrase'],
-        ];
     }
 
     public static function recognitionResponses(): array

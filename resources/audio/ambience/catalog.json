@@ -1,0 +1,57 @@
+[
+  {
+    "id": "01-nara",
+    "seconds": 659.25,
+    "loopSeconds": 658.6,
+    "title": "Freesound - Nara inside a crowded restraurant by artsnbytes",
+    "creator": "artsnbytes",
+    "source": "https://freesound.org/people/artsnbytes/sounds/785163/",
+    "license": "CC0 1.0",
+    "sourceSha256": "402238ce175b992e39bd9ec6bb3cbaebcf32845185dec7652eb5a45cea1f8e17",
+    "preparedSha256": "fe6d22856f58777781b092cd4688ffae6106e3c8e9326ab6b65ba499d183da35"
+  },
+  {
+    "id": "02-soba-lunch",
+    "seconds": 231.848,
+    "loopSeconds": 231.1980045351474,
+    "title": "Freesound - 240905-114913_Tr1 by Ignat",
+    "creator": "Ignat",
+    "source": "https://freesound.org/people/Ignat/sounds/753236/",
+    "license": "CC0 1.0",
+    "sourceSha256": "f6713fa3dd92b60c25ca2e5b8c604edcd404a1aee9b528170933c642e2818413",
+    "preparedSha256": "8e01e37bf61b5265ac58444ff63256c094eb8c4e4075218081713426428cc7bf"
+  },
+  {
+    "id": "04-tokyo-diner",
+    "seconds": 127.048,
+    "loopSeconds": 126.3981179138322,
+    "title": "Freesound - loud_japanese_diner_full_of_drunk_people_120-90surround.wav by markystar",
+    "creator": "markystar",
+    "source": "https://freesound.org/people/markystar/sounds/75249/",
+    "license": "CC0 1.0",
+    "sourceSha256": "04ddc11d7bb58db00cbc9fb699818a208f54de55f46be1890eb954c84603273c",
+    "preparedSha256": "c9757e465eda543c241a479fa00631905b15ffb051630cc24d90bf7b3e2dbded"
+  },
+  {
+    "id": "01-japanese-restaurant",
+    "seconds": 136.52,
+    "loopSeconds": 135.87,
+    "title": "Japanese_Restaurant_Atmosphere",
+    "creator": "ivoliYT",
+    "source": "https://freesound.org/people/ivoliYT/sounds/723834/",
+    "license": "CC0 1.0",
+    "sourceSha256": "db4e19d622089b23cedd8ae25d308c6829efc361d55b31e0fa43a1bf338a4cce",
+    "preparedSha256": "a0dd0269bbc7f5db7422615ac329f7a2f5f0f423d20844ebc91fe6357db39270"
+  },
+  {
+    "id": "02-tokyo-restaurant",
+    "seconds": 96.655,
+    "loopSeconds": 96.00512471655328,
+    "title": "0395 Japanese_Restaurant.wav",
+    "creator": "bmoreno",
+    "source": "https://freesound.org/people/bmoreno/sounds/169097/",
+    "license": "CC BY 4.0",
+    "sourceSha256": "2db04b90fb4127c8372b6ef3c981c12b1f206305102983f77598595e19a80371",
+    "preparedSha256": "44551034cd02c5a16eaa0564d91ac55ae7eb16b5b6c271faab1ae4da4180a5b0"
+  }
+]

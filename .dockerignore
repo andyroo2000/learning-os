@@ -17,3 +17,5 @@ npm-debug.log*
 
 # Licensed cue is fetched and prepared during setup/build.
 /resources/audio/cues/thinking-clock*.mp3
+
+/resources/audio/cues/four-ticks.wav

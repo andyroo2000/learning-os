@@ -2,6 +2,7 @@
 
 namespace App\Domain\Study\Services;
 
+use App\Domain\Study\Results\DailyAudioAmbienceBoundary;
 use App\Domain\Study\Results\DailyAudioTrackAssemblyResult;
 use App\Domain\Study\Support\DailyAudioGenerationProgress;
 use App\Domain\Study\Support\DailyAudioPracticeGeneration;
@@ -35,7 +36,12 @@ class DailyAudioTrackAssembler
         }
 
         $units = collect($scriptUnits);
-        $assembler = new AudioTrackAssembler(new DailyAudioSpeechBatch($this->speech, $units, $progress), $this->audio);
+        $hasAmbience = $units->contains(fn ($unit): bool => $unit instanceof DailyAudioAmbienceBoundary);
+        $assembler = new AudioTrackAssembler(
+            new DailyAudioSpeechBatch($this->speech, $units, $progress),
+            $hasAmbience ? new DailyAudioDrillAudioProcessor : $this->audio,
+            $hasAmbience ? new DailyAudioAmbienceMixer : null,
+        );
         $assembled = $assembler->assemble(
             $units,
             new AudioTrackAssemblyRequest(

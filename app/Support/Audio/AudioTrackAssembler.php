@@ -14,6 +14,7 @@ class AudioTrackAssembler
     public function __construct(
         private readonly AudioSpeechGenerator $speech,
         private readonly AudioProcessor $audio,
+        private readonly ?AudioTrackEffects $effects = null,
     ) {}
 
     /** @param iterable<int, AudioScriptUnit> $scriptUnits */
@@ -169,6 +170,7 @@ class AudioTrackAssembler
             $actualDuration,
             $workspace['request']->label,
         );
+        $effectsMetadata = $this->effects?->apply($outputPath, $units, $timingData) ?? [];
         $this->persistTrack($outputPath, $workspace);
 
         return new AudioTrackAssemblyResult(
@@ -176,6 +178,7 @@ class AudioTrackAssembler
             durationSeconds: max(1, (int) round($actualDuration)),
             timingData: $timingData,
             metadata: [
+                ...$effectsMetadata,
                 'unitCount' => count($units),
                 'spokenUnitCount' => $segments['spokenUnitCount'],
                 'pauseUnitCount' => $segments['pauseUnitCount'],

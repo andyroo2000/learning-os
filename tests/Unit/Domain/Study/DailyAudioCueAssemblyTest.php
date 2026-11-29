@@ -48,6 +48,37 @@ class DailyAudioCueAssemblyTest extends TestCase
         $this->assertLessThan(0.001, $this->measuredPeak($path, $pause['startTime'] / 1000 + 1));
     }
 
+    public function test_thinking_clock_plays_for_ten_seconds_and_settles_before_the_answer(): void
+    {
+        Storage::fake('daily-audio-test');
+        config()->set('daily_audio.disk', 'daily-audio-test');
+        $speech = $this->mock(FishAudioSpeechGenerator::class);
+        $speech->shouldNotReceive('generate');
+        $speech->shouldNotReceive('generateBatch');
+        $audio = new DailyAudioAudioProcessor;
+        $result = (new DailyAudioTrackAssembler($speech, $audio))->assemble(
+            (string) str()->uuid(), (string) str()->uuid(), [
+                new AudioCueUnit(AudioCue::SingleBell),
+                DailyAudioScriptUnit::pause(0.25),
+                new AudioCueUnit(AudioCue::ThinkingClock),
+                DailyAudioScriptUnit::pause(0.75),
+            ],
+        );
+
+        $this->assertSame(0, $result->metadata['uniqueSynthesisCount']);
+        $this->assertSame(0, $result->metadata['spokenUnitCount']);
+        $clock = $result->timingData[2];
+        $settle = $result->timingData[3];
+        $this->assertEqualsWithDelta(10000, $clock['endTime'] - $clock['startTime'], 80);
+        $this->assertEqualsWithDelta(750, $settle['endTime'] - $settle['startTime'], 80);
+        $path = Storage::disk('daily-audio-test')->path($result->storagePath);
+        // Ticks remain audible at the beginning, middle, and end of the answer window.
+        foreach ([0.3, 5.3, 9.3] as $offset) {
+            $this->assertGreaterThan(0.01, $this->measuredPeak($path, $clock['startTime'] / 1000 + $offset));
+        }
+        $this->assertLessThan(0.001, $this->measuredPeak($path, $settle['startTime'] / 1000 + 0.2));
+    }
+
     public function test_assets_are_softened_and_serialize_for_existing_clients(): void
     {
         $audio = new DailyAudioAudioProcessor;

@@ -6,6 +6,7 @@ enum AudioCue: string
 {
     case SingleBell = 'single-bell';
     case TwoToneChime = 'two-tone-chime';
+    case ThinkingClock = 'thinking-clock';
 
     public function path(): string
     {
@@ -18,6 +19,7 @@ enum AudioCue: string
         return match ($this) {
             self::SingleBell => 2.38,
             self::TwoToneChime => 2.98,
+            self::ThinkingClock => 10.03,
         };
     }
 }

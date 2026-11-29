@@ -79,6 +79,9 @@ jobs:
           ffmpeg -version
           ffprobe -version
 
+      - name: Prepare licensed audio cues
+        run: php bin/prepare-audio-cues.php
+
       - name: Run PHP tests
         run: composer run test
 

@@ -620,7 +620,9 @@ class DailyAudioDrillScriptGenerator
             ),
             DailyAudioScriptUnit::pause(0.35),
             new AudioCueUnit(AudioCue::SingleBell),
-            DailyAudioScriptUnit::pause($this->recallPauseSeconds($prompt['english'])),
+            DailyAudioScriptUnit::pause(0.25),
+            new AudioCueUnit(AudioCue::ThinkingClock),
+            DailyAudioScriptUnit::pause(0.75),
             DailyAudioScriptUnit::targetLanguage(
                 $prompt['japanese'],
                 $prompt['reading'],
@@ -628,7 +630,7 @@ class DailyAudioDrillScriptGenerator
                 $voices->speaker,
                 self::JAPANESE_SPEECH_SPEED,
             ),
-            DailyAudioScriptUnit::pause(1),
+            DailyAudioScriptUnit::pause(2),
             DailyAudioScriptUnit::targetLanguage(
                 $prompt['japanese'],
                 $prompt['reading'],

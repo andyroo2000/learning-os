@@ -22,6 +22,8 @@ FROM dunglas/frankenphp:1-php8.4-bookworm
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends --yes \
         ffmpeg \
+        curl \
+        ca-certificates \
         mecab \
         mecab-ipadic-utf8 \
     && rm -rf /var/lib/apt/lists/* \
@@ -39,6 +41,8 @@ WORKDIR /app
 
 COPY --from=vendor /app /app
 COPY deploy/Caddyfile /etc/caddy/Caddyfile
+
+RUN php bin/prepare-audio-cues.php
 
 RUN mkdir -p \
         /config \

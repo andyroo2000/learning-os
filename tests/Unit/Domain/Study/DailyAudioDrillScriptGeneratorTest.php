@@ -62,13 +62,13 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
             'fallbackPromptCount' => 0,
             'missingCueCount' => 0,
             'totalPromptCount' => 5,
-            'unitCount' => 130,
+            'unitCount' => 140,
             'l2UnitCount' => 30,
             'l2UnitsWithReadingCount' => 30,
             'l2UnitsMissingReadingCount' => 0,
             'targetDurationMinutes' => 30,
             'availablePromptCount' => 5,
-            'estimatedDurationSeconds' => 305,
+            'estimatedDurationSeconds' => 341,
             'durationContentExhausted' => true,
         ], $result->metadata);
     }
@@ -123,8 +123,8 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
             'L2', 'pause:4', 'L2', 'pause:3', 'narration_L1', 'pause:4',
             'L2', 'pause:2', 'L2', 'pause:2', 'pause:two-tone-chime', 'pause:2',
             'narration_L1', 'pause:single-bell', 'pause:1',
-            'narration_L1', 'pause:0.35', 'pause:single-bell', 'pause:4',
-            'L2', 'pause:1', 'L2', 'pause:0.35', 'pause:two-tone-chime', 'pause:0.65',
+            'narration_L1', 'pause:0.35', 'pause:single-bell', 'pause:0.25',
+            'pause:thinking-clock', 'pause:0.75', 'L2', 'pause:2', 'L2', 'pause:0.35', 'pause:two-tone-chime', 'pause:0.65',
             'narration_L1',
         ], $sequence);
     }

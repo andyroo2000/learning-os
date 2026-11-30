@@ -1,0 +1,18 @@
+{
+  "cues": {
+    "type": "noul",
+    "instructions": "Does the English cue materially misrepresent the Japanese sentence as a language-learning production prompt? A learner hearing the English must have a fair reason to say this Japanese. Judge action, direction, participant, polarity, number, time, aspect, modality and evidential meaning. Japanese can omit subjects or articles; allow idiomatic paraphrases that preserve meaning.",
+    "criteria": {
+      "true": "A specific difference would teach the wrong meaning, relation, tense, or grammar, or the cue contradicts the Japanese.",
+      "false": "The English is a faithful plausible rendering. Small idiomatic, pronoun, register or wording differences without a meaning change are fine."
+    }
+  },
+  "contrast": {
+    "type": "noul",
+    "instructions": "Is an explicit teaching distinction present in only one side? Check each side independently for whether something happened versus ability to do it, permission versus necessity or prohibition, must by a deadline versus need not before it, intention versus outcome, or firsthand evidence versus a report. A plausible inferred reason is not an expressed distinction. Return low if these distinctions are absent from both or preserved on both.",
+    "criteria": {
+      "true": "One side states one of these distinctions, but the other omits, reverses or changes it.",
+      "false": "The English and Japanese express the same distinctions, including ordinary idiomatic equivalents."
+    }
+  }
+}

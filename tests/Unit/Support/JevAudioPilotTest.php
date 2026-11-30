@@ -18,6 +18,14 @@ final class JevAudioPilotTest extends TestCase
         Http::preventStrayRequests();
     }
 
+    public function test_style_cache_separates_pilot_results_from_the_existing_classifier(): void
+    {
+        $classifier = app(OpenAiSpeechDeliveryClassifier::class);
+        $pilot = $classifier->promptFingerprint();
+        config(['daily_audio.jev_style' => false]);
+        self::assertNotSame($pilot, $classifier->promptFingerprint());
+    }
+
     public static function decisions(): array
     {
         return [

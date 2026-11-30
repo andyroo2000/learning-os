@@ -23,7 +23,9 @@ final class OpenAiSpeechDeliveryClassifier
 
     public function promptFingerprint(): string
     {
-        return hash('sha256', self::INSTRUCTION);
+        $pilot = config('daily_audio.jev_style') ? ':jev-v1:'.config('journal.jev_model') : '';
+
+        return hash('sha256', self::INSTRUCTION.$pilot);
     }
 
     public function classify(string $text, string $model): SpeechDeliveryStyle

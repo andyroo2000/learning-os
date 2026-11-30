@@ -23,15 +23,15 @@ final class OpenAiSpeechDeliveryClassifier
 
     public function promptFingerprint(): string
     {
-        $pilot = config('daily_audio.jev_style') ? ':jev-v1:'.config('journal.jev_model') : '';
+        $styleKey = config('daily_audio.jev_style') ? ':jev-v1:'.config('journal.jev_model') : '';
 
-        return hash('sha256', self::INSTRUCTION.$pilot);
+        return hash('sha256', self::INSTRUCTION.$styleKey);
     }
 
     public function classify(string $text, string $model): SpeechDeliveryStyle
     {
         if (config('daily_audio.jev_style')) {
-            $style = app(JevAudioPilot::class)->style($text);
+            $style = app(JevSpeechDeliveryClassifier::class)->style($text);
             if ($style !== null) {
                 return $style;
             }

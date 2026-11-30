@@ -1,0 +1,8 @@
+[
+  ["寝坊しました。", "I overslept because I drank too much alcohol.", true],
+  ["寝坊しました。", "I overslept.", false],
+  ["財布を忘れて、切符を買えませんでした。", "I forgot my wallet, so I couldn't buy a ticket.", false],
+  ["昨日は学校に行きませんでした。", "I went to school yesterday.", true],
+  ["駅まで歩いて十分です。", "It takes ten minutes to walk to the station.", false],
+  ["弟に本を貸しました。", "I borrowed a book from my younger brother.", true]
+]

@@ -1,8 +1,7 @@
 <?php
 
 return [
-    'jev_style' => env('JEV_AUDIO_STYLE_PILOT', false),
-    'jev_cues' => env('JEV_AUDIO_CUE_PILOT', false),
+    'jev_style' => env('JEV_AUDIO_STYLE_ENABLED', true),
     'disk' => env('DAILY_AUDIO_DISK', 'media'),
     'l1_voice_id' => env(
         'DAILY_AUDIO_L1_VOICE_ID',

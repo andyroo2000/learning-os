@@ -12,8 +12,6 @@ use App\Domain\Study\Services\DailyAudioTrackAssembler;
 use App\Domain\Study\Support\DailyAudioGenerationProgress;
 use App\Domain\Study\Support\DailyAudioPracticeGeneration;
 use App\Domain\Study\Support\DailyAudioPracticeId;
-use App\Jobs\AuditDailyAudioCues;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -96,9 +94,6 @@ class ProcessDailyAudioPracticeAction
             $lockedPractice->status = 'ready';
             $lockedPractice->error_message = null;
             $lockedPractice->save();
-            if (config('daily_audio.jev_cues')) {
-                DB::afterCommit(fn () => rescue(fn () => Bus::dispatch(new AuditDailyAudioCues($track->id))));
-            }
         });
     }
 

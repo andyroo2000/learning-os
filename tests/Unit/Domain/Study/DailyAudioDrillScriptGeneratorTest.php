@@ -2,10 +2,13 @@
 
 namespace Tests\Unit\Domain\Study;
 
+use App\Domain\Study\Results\DailyAudioAmbienceBoundary;
 use App\Domain\Study\Results\DailyAudioLearningAtom;
 use App\Domain\Study\Results\DailyAudioScriptUnit;
 use App\Domain\Study\Services\DailyAudioDrillScriptGenerator;
 use App\Domain\Study\Services\OpenAiStudyCardGenerator;
+use App\Support\Audio\AudioCue;
+use App\Support\Audio\AudioCueUnit;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -62,13 +65,13 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
             'fallbackPromptCount' => 0,
             'missingCueCount' => 0,
             'totalPromptCount' => 5,
-            'unitCount' => 205,
+            'unitCount' => 217,
             'l2UnitCount' => 30,
             'l2UnitsWithReadingCount' => 30,
             'l2UnitsMissingReadingCount' => 0,
             'targetDurationMinutes' => 30,
             'availablePromptCount' => 5,
-            'estimatedDurationSeconds' => 433,
+            'estimatedDurationSeconds' => 470,
             'durationContentExhausted' => true,
         ], $result->metadata);
     }
@@ -119,14 +122,14 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
             ->values()->all();
 
         $this->assertSame([
-            'narration_L1', 'pause:single-bell', 'pause:1',
-            'L2', 'pause:8', 'pause:four-ticks', 'L2', 'pause:3', 'pause:1',
-            'narration_L1', 'pause:0.35', 'pause:four-ticks', 'L2', 'pause:0.55',
-            'pause:four-ticks', 'L2', 'pause:0.35', 'pause:two-tone-chime', 'pause:3', 'pause:1',
-            'narration_L1', 'pause:single-bell', 'pause:1',
+            'narration_L1', 'pause:1', 'pause:single-bell', 'pause:1',
+            'pause:1.65', 'L2', 'pause:8', 'pause:four-ticks', 'L2', 'pause:3', 'pause:1',
+            'narration_L1', 'pause:0.35', 'pause:1.65', 'pause:four-ticks', 'L2', 'pause:0.55',
+            'pause:four-ticks', 'L2', 'pause:0.35', 'pause:3', 'pause:two-tone-chime', 'pause:2',
+            'narration_L1', 'pause:1', 'pause:single-bell', 'pause:1',
             'narration_L1', 'pause:0.35', 'pause:single-bell', 'pause:0.25',
             'pause:8', 'pause:four-ticks', 'L2', 'pause:0.55', 'pause:four-ticks', 'L2',
-            'pause:0.35', 'pause:two-tone-chime', 'pause:3', 'pause:1', 'narration_L1',
+            'pause:0.35', 'pause:3', 'pause:two-tone-chime', 'pause:2', 'narration_L1',
         ], $sequence);
     }
 
@@ -141,6 +144,32 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
             $this->assertCount(5, $script->where('label', 'four-ticks'));
             $this->assertCount(0, $script->filter(fn (array $u): bool => str_starts_with($u['label'] ?? '', 'thinking-clock')));
         }
+    }
+
+    public function test_background_lead_ins_and_chime_gaps_keep_english_clear(): void
+    {
+        $result = $this->generatorReturning($this->balancedEnhancementResponse())->generate(
+            [$this->atom()], 'fishaudio:english', 'ja-JP-Wavenet-C',
+        );
+        $units = $result->units->all();
+        $active = false;
+        $recognitionStarts = [];
+        foreach ($units as $index => $unit) {
+            if ($unit instanceof DailyAudioAmbienceBoundary) {
+                $active = $unit->operation !== 'end';
+                if ($unit->operation === 'start' && $units[$index + 2]->audioType() === 'L2') {
+                    $recognitionStarts[] = $units[$index + 1]->audioPauseSeconds();
+                }
+            }
+            if ($unit->audioType() === 'narration_L1') {
+                $this->assertFalse($active, 'English must stay outside background spans.');
+            }
+            if ($unit instanceof AudioCueUnit && $unit->cue === AudioCue::TwoToneChime) {
+                $this->assertFalse($active, 'The old background must finish before the chime.');
+                $this->assertSame(2.0, $units[$index + 1]->audioPauseSeconds());
+            }
+        }
+        $this->assertSame([1.65, 3.65, 3.65, 3.65, 3.65], $recognitionStarts);
     }
 
     public static function recognitionResponses(): array
@@ -348,8 +377,10 @@ class DailyAudioDrillScriptGeneratorTest extends TestCase
         );
         $l2Text = collect($result->scriptUnits())->where('type', 'L2')->pluck('text');
 
-        $this->assertSame(50, $result->metadata['totalPromptCount']);
-        $this->assertTrue($l2Text->contains('ことば50'));
+        // Longer transitions mean fewer than 50 prompts fit, but enhancement still caps at 50 atoms.
+        $this->assertSame(50, $result->metadata['availablePromptCount']);
+        $this->assertLessThan(50, $result->metadata['totalPromptCount']);
+        $this->assertTrue($l2Text->contains('ことば1'));
         $this->assertFalse($l2Text->contains('ことば51'));
     }
 

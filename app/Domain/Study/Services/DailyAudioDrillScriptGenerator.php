@@ -21,6 +21,11 @@ class DailyAudioDrillScriptGenerator
 {
     private const JAPANESE_SPEECH_SPEED = 1.0;
 
+    // The renderer fades in for 0.65 seconds before the background settles.
+    private const INITIAL_AMBIENCE_LEAD_IN_SECONDS = 1.65;
+
+    private const NEXT_QUESTION_LEAD_IN_SECONDS = 3.65;
+
     /**
      * Fish Audio varies by voice and punctuation. These deliberately conservative
      * rates are calibrated against completed Daily Audio tracks, with the final
@@ -143,6 +148,7 @@ class DailyAudioDrillScriptGenerator
                 "Daily Audio Practice. We'll start with recognition drills, then switch to production drills.",
                 $voices->narrator,
             ),
+            DailyAudioScriptUnit::pause(1),
             new AudioCueUnit(AudioCue::SingleBell),
             DailyAudioScriptUnit::pause(1),
         ]);
@@ -205,8 +211,9 @@ class DailyAudioDrillScriptGenerator
     private function appendDrills(Collection $units, array $prompts, DailyAudioDrillVoices $voices): void
     {
         $units->push(DailyAudioScriptUnit::marker('Recognition drills'));
-        foreach ($prompts as $prompt) {
-            $this->pushRecognitionPrompt($units, $prompt, $voices);
+        foreach ($prompts as $index => $prompt) {
+            $leadIn = $index === 0 ? self::INITIAL_AMBIENCE_LEAD_IN_SECONDS : self::NEXT_QUESTION_LEAD_IN_SECONDS;
+            $this->pushRecognitionPrompt($units, $prompt, $voices, $leadIn);
         }
 
         $units->push(
@@ -215,6 +222,7 @@ class DailyAudioDrillScriptGenerator
                 'Now the order reverses. Listen to the English prompt, then say the Japanese before the answer.',
                 $voices->narrator,
             ),
+            DailyAudioScriptUnit::pause(1),
             new AudioCueUnit(AudioCue::SingleBell),
             DailyAudioScriptUnit::pause(1),
         );
@@ -307,12 +315,14 @@ class DailyAudioDrillScriptGenerator
                 "Daily Audio Practice. We'll start with recognition drills, then switch to production drills.",
                 $voices->narrator,
             ),
+            DailyAudioScriptUnit::pause(1),
             new AudioCueUnit(AudioCue::SingleBell),
             DailyAudioScriptUnit::pause(1),
             DailyAudioScriptUnit::narration(
                 'Now the order reverses. Listen to the English prompt, then say the Japanese before the answer.',
                 $voices->narrator,
             ),
+            DailyAudioScriptUnit::pause(1),
             new AudioCueUnit(AudioCue::SingleBell),
             DailyAudioScriptUnit::pause(1),
             DailyAudioScriptUnit::narration('Drill track complete. Nice work.', $voices->narrator),
@@ -320,8 +330,9 @@ class DailyAudioDrillScriptGenerator
         $estimatedSeconds = $this->estimatedScriptDurationSeconds($fixedUnits);
         $selected = [];
 
-        foreach ($availablePrompts as $prompt) {
-            $promptSeconds = $this->estimatedPromptDurationSeconds($prompt, $voices);
+        foreach ($availablePrompts as $index => $prompt) {
+            $leadIn = $index === 0 ? self::INITIAL_AMBIENCE_LEAD_IN_SECONDS : self::NEXT_QUESTION_LEAD_IN_SECONDS;
+            $promptSeconds = $this->estimatedPromptDurationSeconds($prompt, $voices, $leadIn);
             $nextSeconds = $estimatedSeconds + $promptSeconds;
             if ($this->shouldStopBeforePrompt($selected, [
                 'target' => $targetSeconds,
@@ -364,10 +375,10 @@ class DailyAudioDrillScriptGenerator
      *
      * @param  array{label: string, japanese: string, reading: string|null, english: string, source: string}  $prompt
      */
-    private function estimatedPromptDurationSeconds(array $prompt, DailyAudioDrillVoices $voices): float
+    private function estimatedPromptDurationSeconds(array $prompt, DailyAudioDrillVoices $voices, float $leadIn): float
     {
         $units = collect();
-        $this->pushRecognitionPrompt($units, $prompt, $voices);
+        $this->pushRecognitionPrompt($units, $prompt, $voices, $leadIn);
         $this->pushProductionPrompt($units, $prompt, $voices);
 
         return $this->estimatedScriptDurationSeconds($units);
@@ -562,22 +573,23 @@ class DailyAudioDrillScriptGenerator
         Collection $units,
         array $prompt,
         DailyAudioDrillVoices $voices,
+        float $leadIn,
     ): void {
         $units->push(DailyAudioScriptUnit::marker("Recognition: {$prompt['label']}"));
-        $units->push(DailyAudioAmbienceBoundary::start());
+        $units->push(DailyAudioAmbienceBoundary::start(), DailyAudioScriptUnit::pause($leadIn));
         $this->pushJapanese($units, $prompt, $voices);
         $this->pushThinkingWindow($units);
         $this->pushJapanese($units, $prompt, $voices);
         $this->finishAmbience($units);
-        $units->push(DailyAudioScriptUnit::narration($prompt['english'], $voices->narrator));
-        $units->push(DailyAudioScriptUnit::pause(0.35), DailyAudioAmbienceBoundary::resume());
+        $units->push(DailyAudioScriptUnit::pause(1), DailyAudioScriptUnit::narration($prompt['english'], $voices->narrator));
+        $units->push(DailyAudioScriptUnit::pause(0.35), DailyAudioAmbienceBoundary::resume(),
+            DailyAudioScriptUnit::pause(self::INITIAL_AMBIENCE_LEAD_IN_SECONDS));
         $this->pushCountdown($units);
         $this->pushJapanese($units, $prompt, $voices);
         $units->push(DailyAudioScriptUnit::pause(0.55));
         $this->pushCountdown($units);
         $this->pushJapanese($units, $prompt, $voices);
-        $units->push(DailyAudioScriptUnit::pause(0.35), new AudioCueUnit(AudioCue::TwoToneChime));
-        $this->finishAmbience($units);
+        $this->finishQuestion($units);
     }
 
     /** @param array<string, mixed> $prompt */
@@ -587,17 +599,16 @@ class DailyAudioDrillScriptGenerator
             DailyAudioScriptUnit::marker($prompt['label']),
             DailyAudioScriptUnit::narration("How do you say \"{$prompt['english']}\"?", $voices->narrator),
             DailyAudioScriptUnit::pause(0.35),
-            DailyAudioAmbienceBoundary::start(),
             new AudioCueUnit(AudioCue::SingleBell),
             DailyAudioScriptUnit::pause(0.25),
+            DailyAudioAmbienceBoundary::start(),
         );
         $this->pushThinkingWindow($units);
         $this->pushJapanese($units, $prompt, $voices);
         $units->push(DailyAudioScriptUnit::pause(0.55));
         $this->pushCountdown($units);
         $this->pushJapanese($units, $prompt, $voices);
-        $units->push(DailyAudioScriptUnit::pause(0.35), new AudioCueUnit(AudioCue::TwoToneChime));
-        $this->finishAmbience($units);
+        $this->finishQuestion($units);
     }
 
     private function pushThinkingWindow(Collection $units): void
@@ -617,8 +628,15 @@ class DailyAudioDrillScriptGenerator
         $units->push(
             DailyAudioScriptUnit::pause(3),
             DailyAudioAmbienceBoundary::end(),
-            DailyAudioScriptUnit::pause(1),
         );
+    }
+
+    private function finishQuestion(Collection $units): void
+    {
+        $units->push(DailyAudioScriptUnit::pause(0.35));
+        $this->finishAmbience($units);
+        // End the old background before the chime so the following gap is silent.
+        $units->push(new AudioCueUnit(AudioCue::TwoToneChime), DailyAudioScriptUnit::pause(2));
     }
 
     /** @param array<string, mixed> $prompt */

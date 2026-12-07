@@ -51,6 +51,7 @@ final class ClozePilotView
             'id' => $attempt->id, 'contextId' => $attempt->context_id,
             'status' => $attempt->status, 'card' => $attempt->card_snapshot,
             'primed' => $attempt->primed, 'practice' => $attempt->practice,
+            'initialLearning' => (bool) $attempt->initial_learning,
         ];
     }
 }

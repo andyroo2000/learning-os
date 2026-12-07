@@ -28,7 +28,8 @@ class ClozeEvidenceGoldenTest extends TestCase
                 $reviewed = Carbon::parse($event['reviewedAt']);
                 $attempt = (new ClozePilotAttempt)->forceFill(['context_id' => $event['contextId'], 'grade' => $event['rating'],
                     'reviewed_at' => $reviewed, 'study_day' => $reviewed->copy()->setTimezone($event['timeZone'])->toDateString(),
-                    'same_day_relearning' => $event['sameDayRelearning'], 'practice' => $event['kind'] !== 'review', 'primed' => false]);
+                    'same_day_relearning' => $event['sameDayRelearning'], 'practice' => $event['kind'] === 'practice',
+                    'initial_learning' => $event['kind'] === 'lesson', 'primed' => false]);
                 $run->accept($attempt);
             }
             $expected = $case['expected'];

@@ -24,6 +24,6 @@ class ClozeIntroductionReservation extends Model
     public static function allows(ClozeOfflineLease $lease, ClozePilotAttempt $attempt): bool
     {
         return self::query()->where('lease_id', $lease->id)->where('card_id', $attempt->card_id)
-            ->where('reserved_at', '<=', $attempt->shown_at)->exists();
+            ->where('reserved_at', '<=', $attempt->shown_at->format('Y-m-d H:i:s.v'))->exists();
     }
 }

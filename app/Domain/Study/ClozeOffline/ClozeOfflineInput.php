@@ -14,10 +14,10 @@ final class ClozeOfflineInput
             'id' => ['required', 'ulid'], 'attemptId' => ['required', 'ulid'], 'cardId' => ['required', 'ulid'],
             'contextId' => ['required_with:contextRevision', 'nullable', 'ulid'],
             'contextRevision' => ['required_with:contextId', 'nullable', 'integer', 'min:1'],
-            'kind' => ['required', 'in:review,practice,preview,audio'],
-            'shownAt' => ['required', 'string', 'max:40'], 'revealedAt' => ['prohibited_unless:kind,review,practice', 'required_with:rating', 'nullable', 'string', 'max:40'],
-            'reviewedAt' => ['prohibited_unless:kind,review,practice', 'required_with:rating', 'nullable', 'string', 'max:40'],
-            'rating' => ['required_with:reviewedAt', 'prohibited_unless:kind,review,practice', 'nullable', 'in:again,hard,good,easy'],
+            'kind' => ['required', 'in:review,lesson,practice,preview,audio'],
+            'shownAt' => ['required', 'string', 'max:40'], 'revealedAt' => ['prohibited_unless:kind,review,lesson,practice', 'required_with:rating', 'nullable', 'string', 'max:40'],
+            'reviewedAt' => ['prohibited_unless:kind,review,lesson,practice', 'required_with:rating', 'nullable', 'string', 'max:40'],
+            'rating' => ['required_with:reviewedAt', 'prohibited_unless:kind,review,lesson,practice', 'nullable', 'in:again,hard,good,easy'],
             'timeZone' => ['required', 'timezone:all'],
         ])->validate();
 

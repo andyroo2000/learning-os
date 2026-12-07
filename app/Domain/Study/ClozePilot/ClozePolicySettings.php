@@ -9,7 +9,7 @@ final class ClozePolicySettings
         return self::normalize([...[
             'path' => 'production_first', 'unlockAfter' => 'successful_retrieval',
             'replaceMeaning' => true, 'replaceAudio' => false, 'keepListening' => false,
-            'keepMeaning' => false, 'separationHours' => 24, 'enabled' => true, 'roles' => [],
+            'keepMeaning' => false, 'separationHours' => 24, 'enabled' => true, 'roles' => [], 'keepCardIds' => [],
         ], ...($target->policy_settings ?? [])]);
     }
 
@@ -26,6 +26,9 @@ final class ClozePolicySettings
         if (isset($settings['roles'])) {
             $settings['roles'] = array_change_key_case($settings['roles'], CASE_LOWER);
             ksort($settings['roles']);
+        }
+        if (array_key_exists('keepCardIds', $settings)) {
+            $settings['keepCardIds'] = ClozeCardPracticeOverrides::normalize($settings['keepCardIds']);
         }
 
         return $settings;

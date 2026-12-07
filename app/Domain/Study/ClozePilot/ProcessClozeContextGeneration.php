@@ -23,20 +23,46 @@ final class ProcessClozeContextGeneration
         if ($generation === null || $generation->terminal()) {
             return;
         }
-        $generation->status = 'processing';
-        $generation->saveOrFail();
+        if (! $this->claim($generation)) {
+            return;
+        }
         try {
             $result = $this->generate->handle($generation);
             $this->applyOrDiscard($generation, $result);
         } catch (ValidationException) {
             ClozeContextGeneration::query()->whereKey($id)->where('status', 'processing')
                 ->update(['status' => 'failed', 'error' => 'Generated content did not match this example. Retry or complete it manually.']);
-        } catch (ModelNotFoundException) {
-            ClozeContextGeneration::query()->whereKey($id)->where('status', 'processing')->update(['status' => 'stale']);
         } catch (Throwable $error) {
             ClozeContextGeneration::query()->whereKey($id)->where('status', 'processing')->update(['status' => 'queued']);
             throw $error;
         }
+    }
+
+    private function claim(ClozeContextGeneration $generation): bool
+    {
+        try {
+            return $this->access->locked($generation->user_id, $generation->target_id, function () use ($generation): bool {
+                $generation->refresh();
+                $generation->expire();
+                if ($generation->terminal()) {
+                    return false;
+                }
+                $context = ClozePilotContext::query()->findOrFail($generation->context_id);
+                $generation->status = $context->editor_version === $generation->editor_version ? 'processing' : 'stale';
+                $generation->saveOrFail();
+
+                return $generation->status === 'processing';
+            });
+        } catch (ModelNotFoundException) {
+            $this->markStale($generation);
+
+            return false;
+        }
+    }
+
+    private function markStale(ClozeContextGeneration $generation): void
+    {
+        ClozeContextGeneration::query()->whereKey($generation->id)->whereIn('status', ['queued', 'processing'])->update(['status' => 'stale']);
     }
 
     private function applyOrDiscard(ClozeContextGeneration $generation, ClozeGeneratedContextResult $result): void
@@ -45,6 +71,8 @@ final class ProcessClozeContextGeneration
         try {
             $applied = $this->access->locked($generation->user_id, $generation->target_id,
                 fn (ClozePilotTarget $target): bool => $this->finish($target, $generation, $result));
+        } catch (ModelNotFoundException) {
+            $this->markStale($generation);
         } finally {
             if (! $applied && $result->media !== null) {
                 $this->media->discardIfUnreferenced($result->media);
@@ -55,6 +83,7 @@ final class ProcessClozeContextGeneration
     private function finish(ClozePilotTarget $target, ClozeContextGeneration $generation, ClozeGeneratedContextResult $result): bool
     {
         $generation->refresh();
+        $generation->expire();
         if ($generation->terminal()) {
             return false;
         }
@@ -65,7 +94,9 @@ final class ProcessClozeContextGeneration
 
             return false;
         }
-        $context->draft = [...($context->draft ?? ClozeContextContent::published($context) ?? []), ...$result->fields];
+        $allowed = $generation->kind === 'speech' ? ['audio_asset_id', 'audio_text', 'audio_source', 'voice_id'] : ['reading', 'translation'];
+        $fields = array_intersect_key($result->fields, array_flip($allowed));
+        $context->draft = [...($context->draft ?? ClozeContextContent::published($context) ?? []), ...$fields];
         $context->editor_version++;
         $context->saveOrFail();
         if ($result->media !== null) {

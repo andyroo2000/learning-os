@@ -23,10 +23,14 @@ final class RequestClozeContextGeneration
             if ($identity !== [$contextId, $data['expectedVersion'], $data['kind']]) {
                 throw new ClozePilotConflict('generation_changed', 'Use a new generation identity for different inputs.');
             }
+            $existing->expire();
 
             return $existing;
         }
         $context = $this->editor->find($target, $contextId, $data['expectedVersion']);
+        ClozeContextGeneration::query()->where('context_id', $contextId)->whereIn('status', ['queued', 'processing'])
+            ->where('created_at', '<=', now()->subHours(3))
+            ->update(['status' => 'failed', 'error' => 'Generation expired. Start a new request.']);
         if (ClozeContextGeneration::query()->where('context_id', $contextId)->whereIn('status', ['queued', 'processing'])->exists()) {
             throw new ClozePilotConflict('generation_pending', 'Wait for the current generation before starting another.');
         }
@@ -47,7 +51,7 @@ final class RequestClozeContextGeneration
 
     private function input(ClozePilotContext $context): array
     {
-        $input = $context->draft ?? ClozeContextContent::published($context) ?? [];
+        $input = ClozeContextContent::draft($context->draft ?? ClozeContextContent::published($context) ?? []);
         Validator::make($input, ['sentence' => ['required', 'string', 'max:500']])->validate();
         $sentence = $input['sentence'];
         if (strip_tags($sentence) !== $sentence || str_contains($sentence, '{{')) {

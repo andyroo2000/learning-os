@@ -107,4 +107,23 @@ class ClozeContextGenerationTest extends TestCase
     {
         return '/api/study/cloze-pilot/'.$target.'/contexts/'.$context.'/generations';
     }
+
+    public function test_abandoned_requests_expire_and_stale_inputs_skip_the_provider(): void
+    {
+        Bus::fake();
+        ['target' => $target] = $this->pilot();
+        $context = ClozePilotContext::query()->where('target_id', $target->id)->firstOrFail();
+        $url = $this->url($target->id, $context->id);
+        $payload = ['id' => strtolower((string) Str::ulid()), 'kind' => 'speech', 'expectedVersion' => 0];
+        $this->postJson($url, $payload)->assertOk();
+        $this->travel(4)->hours();
+        $next = [...$payload, 'id' => strtolower((string) Str::ulid())];
+        $this->postJson($url, $next)->assertOk();
+        $this->postJson($url, $payload)->assertOk()->assertJsonPath('generation.status', 'failed');
+        $context->editor_version++;
+        $context->saveOrFail();
+        $this->mock(GenerateClozeContextContent::class)->shouldNotReceive('handle');
+        app(ProcessClozeContextGeneration::class)->handle($next['id']);
+        $this->assertSame('stale', ClozeContextGeneration::query()->findOrFail($next['id'])->status);
+    }
 }

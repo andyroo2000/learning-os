@@ -36,6 +36,7 @@ final class ApplyClozeConversion
         foreach ($data['contexts'] as $definition) {
             $context = $editor->find($target, $definition['id'], 0, true);
             $editor->save($context, $definition['content']);
+            ClozeConversionSources::retain($context, $definition);
             $editor->publish($target, $context);
         }
         foreach ($cards as $card) {

@@ -54,11 +54,17 @@ class ClozePilotEnrollmentTest extends TestCase
     public function test_sqlite_rollback_removes_only_the_additive_schema(): void
     {
         $this->pilot();
-        $migration = require database_path('migrations/2026_12_06_120000_create_cloze_pilot_tables.php');
-        $migration->down();
+        $paths = glob(database_path('migrations/2026_12_06_*cloze*.php'));
+        rsort($paths);
+        $migrations = array_map(fn (string $path) => require $path, $paths);
+        foreach ($migrations as $migration) {
+            $migration->down();
+        }
         $this->assertDatabaseCount('cards', 2);
         $this->assertFalse(Schema::hasColumn('cards', 'cloze_pilot_target_id'));
-        $migration->up();
+        foreach (array_reverse($migrations) as $migration) {
+            $migration->up();
+        }
         $this->assertDatabaseCount('cloze_pilot_targets', 0);
     }
 }

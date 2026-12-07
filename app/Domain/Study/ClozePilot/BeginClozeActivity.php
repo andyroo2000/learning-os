@@ -65,7 +65,7 @@ final class BeginClozeActivity
             'context_id' => $context?->id, 'context_revision' => $context?->revision, 'evidence_version' => $context?->evidence_version,
             'card_snapshot' => $kind === 'practice' ? ClozeAttemptPresentation::snapshot($card, $context) : [],
             'state_fingerprint' => ClozePilotAttempt::fingerprint($card),
-            'status' => $kind === 'practice' ? 'started' : 'preview', 'practice' => true]);
+            'status' => $kind === 'practice' ? 'started' : 'preview', 'practice' => $kind === 'practice']);
         ClozeExposure::begin($attempt, $target, $card, $kind);
 
         return $attempt;

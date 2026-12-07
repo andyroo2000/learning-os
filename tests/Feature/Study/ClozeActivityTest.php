@@ -54,6 +54,7 @@ class ClozeActivityTest extends TestCase
         $this->assertDatabaseCount('cloze_exposure_events', 1);
         $this->assertEquals($before, DB::table('cloze_exposure_events')->first());
         $this->assertSame('audio', $before->kind);
+        $this->assertFalse(ClozePilotAttempt::findOrFail($id)->practice);
         $this->assertSame([], ClozePilotAttempt::findOrFail($id)->card_snapshot);
         $this->postJson($url, [...$input, 'kind' => 'preview'])->assertConflict();
         $this->actingAs(User::factory()->create());
@@ -137,6 +138,7 @@ class ClozeActivityTest extends TestCase
         $this->actOnPilot($target->id, $attempt['id'], 'reveal')->assertOk();
         $migration = require database_path('migrations/2026_12_07_010000_create_cloze_exposure_events.php');
         $migration->down();
+        DB::table('cloze_pilot_attempts')->where('id', $attempt['id'])->update(['created_at' => null]);
         $migration->up();
         $this->assertDatabaseCount('cloze_exposure_events', 1);
         $event = DB::table('cloze_exposure_events')->first();

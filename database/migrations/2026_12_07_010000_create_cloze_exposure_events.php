@@ -31,7 +31,7 @@ return new class extends Migration
             'id', 'target_id', 'card_id', 'attempt_id', 'context_id', 'context_revision', 'kind',
             'occurred_at', 'separation_until', 'study_time_zone', 'practice', 'created_at',
         ], DB::table('cloze_pilot_attempts as a')->join('cloze_pilot_targets as t', 't.id', '=', 'a.target_id')
-            ->selectRaw("a.id, a.target_id, a.card_id, a.id, a.context_id, a.context_revision, 'legacy', a.exposed_at, a.separation_until, COALESCE(a.study_time_zone, t.time_zone), a.practice, a.created_at"));
+            ->selectRaw("a.id, a.target_id, a.card_id, a.id, a.context_id, a.context_revision, 'legacy', a.exposed_at, a.separation_until, COALESCE(a.study_time_zone, t.time_zone), a.practice, COALESCE(a.created_at, a.exposed_at)"));
         Schema::table('cloze_pilot_attempts', function (Blueprint $table): void {
             $table->string('activity_identity', 64)->nullable();
             $table->timestamp('shown_at', 3)->nullable()->change();

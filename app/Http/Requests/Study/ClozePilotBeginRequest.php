@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Study;
 
+use App\Domain\Study\ClozeIntroduction\ClozeLessonScopeInput;
 use App\Support\Identifiers\CanonicalUlid;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -14,7 +15,14 @@ class ClozePilotBeginRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['cardId' => ['required_if_accepted:lesson', 'ulid'], 'lesson' => ['sometimes', 'boolean']];
+        return ['cardId' => ['required_if_accepted:lesson', 'ulid'], 'lesson' => ['sometimes', 'boolean'], ...ClozeLessonScopeInput::rules()];
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if ($this->exists('scope')) {
+            $this->merge(['scope' => ClozeLessonScopeInput::normalize($this->input('scope'))]);
+        }
     }
 
     public function lesson(): bool

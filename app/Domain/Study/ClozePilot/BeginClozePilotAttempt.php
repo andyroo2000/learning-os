@@ -4,12 +4,15 @@ namespace App\Domain\Study\ClozePilot;
 
 use App\Domain\Flashcards\Enums\CardStudyStatus;
 use App\Domain\Flashcards\Models\Card;
+use App\Domain\Study\ClozeIntroduction\ClozeLessonAuthorization;
+use App\Domain\Study\ClozeIntroduction\ClozeLessonScopeInput;
 use Illuminate\Support\Collection;
 
 final class BeginClozePilotAttempt
 {
-    public function handle(ClozePilotTarget $target, ?string $cardId = null, bool $lesson = false): ?ClozePilotAttempt
+    public function handle(ClozePilotTarget $target, ?string $cardId = null, bool $lesson = false, array $scope = []): ?ClozePilotAttempt
     {
+        $scope = ClozeLessonScopeInput::validate($scope);
         abort_if($lesson && $cardId === null, 422, 'Choose a card for the introduction lesson.');
         $cards = ClozePilotCards::forTarget($target, true)->keyBy('id');
         if ($cardId !== null) {
@@ -23,6 +26,10 @@ final class BeginClozePilotAttempt
         $card = ClozePilotCards::due($target, $selection);
         if ($card === null) {
             return null;
+        }
+
+        if ($lesson) {
+            $this->authorizeLesson($target, $card, $scope);
         }
 
         return $this->create($target, $card, $lesson);
@@ -40,12 +47,18 @@ final class BeginClozePilotAttempt
         return $pending;
     }
 
-    private function create(ClozePilotTarget $target, Card $card, bool $lesson): ClozePilotAttempt
+    private function authorizeLesson(ClozePilotTarget $target, Card $card, array $scope): void
     {
-        if ($lesson && $card->study_status !== CardStudyStatus::New) {
+        if ($card->study_status !== CardStudyStatus::New) {
             throw new ClozePilotConflict('lesson_requires_new_card', 'Only a new card can begin an introduction lesson.');
         }
+        if (! ClozeLessonAuthorization::allows($card, $target->user_id, $scope, now())) {
+            throw new ClozePilotConflict('introduction_unavailable', 'This card is not available in the selected new-card queue.');
+        }
+    }
 
+    private function create(ClozePilotTarget $target, Card $card, bool $lesson): ClozePilotAttempt
+    {
         $context = $card->id === $target->production_card_id
             ? app(ClozePilotRotation::class)->next($target, $card) : null;
         $attempt = new ClozePilotAttempt;

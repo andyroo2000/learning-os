@@ -17,6 +17,7 @@ use App\Domain\Reviews\Support\CardReviewEventIdentity;
 use App\Domain\Reviews\Support\CardReviewStateSnapshot;
 use App\Domain\Reviews\Support\ReviewCardBatchConflictValidator;
 use App\Domain\Reviews\Sync\CardReviewEventSyncPayload;
+use App\Domain\Study\ClozePilot\ClozePilotReviewGuard;
 use App\Domain\Sync\Actions\RecordSyncFeedEntryAction;
 use App\Domain\Sync\Data\RecordSyncFeedEntryData;
 use App\Domain\Sync\Enums\SyncFeedOperation;
@@ -500,6 +501,7 @@ class ReviewCardBatchAction
                 }
 
                 // Exact retries never enter this loop, so only newly inserted events are gated.
+                ClozePilotReviewGuard::check($card);
                 if (! $card->isProgressionAvailable()) {
                     throw CardReviewEventConflictException::progressionLocked($card->ownerUserId());
                 }

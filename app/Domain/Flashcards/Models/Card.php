@@ -128,7 +128,7 @@ class Card extends Model
      */
     public function scopeWhereProgressionAvailable(Builder $query): Builder
     {
-        return $query->where(function (Builder $query): void {
+        return $query->whereNull('cards.cloze_pilot_target_id')->where(function (Builder $query): void {
             $query
                 ->whereNull('cards.variant_status')
                 ->orWhere('cards.variant_status', VocabVariantStatus::Available->value);

@@ -18,6 +18,7 @@ class CardResource extends JsonResource
     public function toArray(Request $request): array
     {
         return [
+            ...($this->cloze_pilot_target_id !== null ? ['required_review_capability' => 'rotating_cloze_online_v1'] : []),
             ...(($this->learn_soon ?? false) ? ['learn_soon' => true] : []),
             ...CardBookSource::fields($this->resource, 'book_source'),
             'id' => $this->id,

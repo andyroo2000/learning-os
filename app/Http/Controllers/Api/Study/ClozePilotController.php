@@ -1,0 +1,43 @@
+<?php
+
+namespace App\Http\Controllers\Api\Study;
+
+use App\Domain\Study\ClozePilot\BeginClozePilotAttempt;
+use App\Domain\Study\ClozePilot\ClozePilotAccess;
+use App\Domain\Study\ClozePilot\ClozePilotTarget;
+use App\Domain\Study\ClozePilot\ClozePilotView;
+use App\Domain\Study\ClozePilot\CompleteClozePilotAttempt;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Study\ClozePilotAttemptRequest;
+use App\Http\Support\AuthenticatedUser;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class ClozePilotController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        abort_unless(config('cloze-pilot.enabled'), 404);
+        $targets = ClozePilotTarget::query()->where('user_id', AuthenticatedUser::id($request))->orderBy('id')->get();
+
+        return response()->json(['targets' => $targets->map(ClozePilotView::target(...))->all()]);
+    }
+
+    public function begin(Request $request, string $targetId): JsonResponse
+    {
+        return app(ClozePilotAccess::class)->locked(AuthenticatedUser::id($request), $targetId, function (ClozePilotTarget $target): JsonResponse {
+            $attempt = app(BeginClozePilotAttempt::class)->handle($target);
+
+            return response()->json(['attempt' => ClozePilotView::attempt($attempt), 'target' => ClozePilotView::target($target)]);
+        });
+    }
+
+    public function update(ClozePilotAttemptRequest $request, string $targetId, string $attemptId): JsonResponse
+    {
+        return app(ClozePilotAccess::class)->locked(AuthenticatedUser::id($request), $targetId, function (ClozePilotTarget $target) use ($request, $attemptId): JsonResponse {
+            $attempt = app(CompleteClozePilotAttempt::class)->handle($target, $attemptId, $request->validated('action'));
+
+            return response()->json(['attempt' => ClozePilotView::attempt($attempt), 'target' => ClozePilotView::target($target)]);
+        });
+    }
+}

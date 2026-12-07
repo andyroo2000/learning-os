@@ -15,6 +15,7 @@ use App\Domain\Reviews\Support\CardReviewChronology;
 use App\Domain\Reviews\Support\CardReviewEventIdentity;
 use App\Domain\Reviews\Support\CardReviewStateSnapshot;
 use App\Domain\Reviews\Sync\CardReviewEventSyncPayload;
+use App\Domain\Study\ClozePilot\ClozePilotReviewGuard;
 use App\Domain\Sync\Actions\RecordSyncFeedEntryAction;
 use App\Domain\Sync\Data\RecordSyncFeedEntryData;
 use App\Domain\Sync\Enums\SyncFeedOperation;
@@ -164,6 +165,7 @@ class ReviewCardAction
         }
 
         $this->assertProgressionAvailable($lockedCard, $progressionOwnerLocked);
+        ClozePilotReviewGuard::check($lockedCard, $data);
 
         $reviewEvent = $this->persistReviewEvent($lockedCard, $data, $rating, $syncMetadata);
         $this->recordReviewEventSync($lockedCard, $reviewEvent);
@@ -185,7 +187,7 @@ class ReviewCardAction
      */
     private function lockCardForReview(Card $card): array
     {
-        $progressionOwnerLocked = AdvanceCardProgressionAfterReviewAction::supports($card);
+        $progressionOwnerLocked = $this->requiresOwnerLock($card);
 
         if ($progressionOwnerLocked) {
             $this->newCardQueuePosition()->lockOwner($card->ownerUserId());
@@ -200,11 +202,16 @@ class ReviewCardAction
         return [$lockedCard, $progressionOwnerLocked];
     }
 
+    private function requiresOwnerLock(Card $card): bool
+    {
+        return AdvanceCardProgressionAfterReviewAction::supports($card) || $card->cloze_pilot_target_id !== null;
+    }
+
     private function assertProgressionAvailable(Card $lockedCard, bool $progressionOwnerLocked): void
     {
         // Progression metadata may have been added while this request waited.
         // Retry from a fresh preflight so the owner lock is acquired before this card row.
-        if (! $progressionOwnerLocked && AdvanceCardProgressionAfterReviewAction::supports($lockedCard)) {
+        if (! $progressionOwnerLocked && $this->requiresOwnerLock($lockedCard)) {
             throw CardReviewEventConflictException::retryableConflict();
         }
 

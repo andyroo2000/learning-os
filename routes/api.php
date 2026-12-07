@@ -46,6 +46,7 @@ $studyRouteRegistrars = [
     require __DIR__.'/api/study-card-library.php',
     require __DIR__.'/api/study-activity.php',
     require __DIR__.'/api/study-reviews.php',
+    require __DIR__.'/api/study-cloze-pilot.php',
     require __DIR__.'/api/study-card-mutations.php',
     require __DIR__.'/api/study-media.php',
     require __DIR__.'/api/study-preferences-japanese.php',

@@ -51,10 +51,10 @@ class ClozePilotEnrollmentTest extends TestCase
         }
     }
 
-    public function test_sqlite_rollback_removes_only_the_additive_schema(): void
+    public function test_rollback_removes_only_the_additive_cloze_schema(): void
     {
         $this->pilot();
-        $paths = glob(database_path('migrations/2026_12_06_*cloze*.php'));
+        $paths = glob(database_path('migrations/*cloze*.php'));
         rsort($paths);
         $migrations = array_map(fn (string $path) => require $path, $paths);
         foreach ($migrations as $migration) {

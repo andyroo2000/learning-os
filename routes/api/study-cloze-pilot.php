@@ -3,6 +3,7 @@
 use App\Domain\Reviews\Support\CardReviewEventCreateRateLimiter;
 use App\Domain\Study\Support\ClozeContextGenerationRateLimiter;
 use App\Domain\Study\Support\StudyCompatibilityTrafficRateLimiter;
+use App\Http\Controllers\Api\Study\ClozeActivityController;
 use App\Http\Controllers\Api\Study\ClozeContextController;
 use App\Http\Controllers\Api\Study\ClozeContextGenerationController;
 use App\Http\Controllers\Api\Study\ClozeConversionController;
@@ -11,6 +12,8 @@ use App\Http\Controllers\Api\Study\ClozePolicyController;
 use Illuminate\Support\Facades\Route;
 
 return static function (): void {
+    Route::post('/study/cloze-pilot/{targetId}/activities/{activityId}', [ClozeActivityController::class, 'store'])
+        ->middleware('throttle:'.CardReviewEventCreateRateLimiter::NAME);
     Route::put('/study/cloze-conversions/{planId}', [ClozeConversionController::class, 'preview'])
         ->middleware('throttle:'.CardReviewEventCreateRateLimiter::NAME);
     Route::post('/study/cloze-conversions/{planId}/apply', [ClozeConversionController::class, 'apply'])

@@ -1,0 +1,13 @@
+# Exposure history and voluntary practice
+
+Every prompt display/resume, reveal, grade, context preview, and reported context now appends an immutable `cloze_exposure_events` row in the existing owner transaction. The attempt continues to cache its latest exposure and separation deadline, so queue/list query counts do not grow. Each event records the target, card, attempt, selected context revision, UTC time, stored IANA timezone, separation deadline and whether the exposure was practice/primed. Undo retains the events. Existing attempts backfill only the latest exposure actually retained by the old schema; earlier events are not invented.
+
+POST `/api/study/cloze-pilot/{targetId}/activities/{activityId}` accepts `kind` (`preview`, `audio`, `practice`), an optional explicit family `cardId` (defaults to the production anchor), and optional production `contextId`. Use a stable ULID per actual activity, reuse it for network retries, and use a new ID for another display/playback. Reusing an identity with different choices returns `activity_changed`; exact retries do not extend exposure. Route and card ownership use the same hidden-404 owner lock as scheduled attempts.
+
+Preview/audio activities mark exposure and prime pending reviews without advancing a schedule. Voluntary practice returns a frozen card/context with `practice: true`, uses the existing reveal/grade endpoint, and never creates a canonical review or policy evidence. It can bypass separation/due dates but cannot bypass manual suspension. It neither consumes the scheduled context rotation nor activates production. Normal begin calls never resume a practice attempt. No source activation or new-card allowance is consumed.
+
+This is the server-side foundation. Web/native callers must record actual target-bearing displays and audio playback; fetching/prefetching does not count. These endpoints use server time and do not yet accept backdated offline events. Offline chronology reconciliation and client wiring are separate dependent slices, before the Quartet migration.
+
+Attempt prompt, prior-family-exposure and separation timestamps now retain milliseconds, matching actual exposure events. This prevents PostgreSQL second rounding from placing a prompt after a subsequent preview within the same second.
+
+Target-only editor/label previews intentionally omit contextId: they expose the word, but do not represent a particular sentence or qualifying recall. For voluntary production practice, omitting contextId selects the first enabled context by ID without consuming the scheduled rotation; callers can explicitly select another context.

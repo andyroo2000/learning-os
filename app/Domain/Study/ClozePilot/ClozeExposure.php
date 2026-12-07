@@ -7,15 +7,14 @@ use App\Domain\Flashcards\Models\Card;
 
 final class ClozeExposure
 {
-    public static function begin(ClozePilotAttempt $attempt, ClozePilotTarget $target, Card $card, ?ClozePilotContext $context): void
+    public static function begin(ClozePilotAttempt $attempt, ClozePilotTarget $target, Card $card, string $kind = 'display'): void
     {
         $attempt->shown_at = now();
         $attempt->study_time_zone = $target->time_zone;
         $attempt->study_day = now()->setTimezone($target->time_zone)->toDateString();
-        $attempt->evidence_version = $context?->evidence_version;
         $attempt->previous_family_exposed_at = ClozePilotAttempt::query()->where('target_id', $target->id)->max('exposed_at');
         $attempt->same_day_relearning = self::sameDayRelearning($card, $target);
-        self::record($attempt, $target);
+        self::record($attempt, $target, $kind);
     }
 
     private static function sameDayRelearning(Card $card, ClozePilotTarget $target): bool
@@ -28,13 +27,14 @@ final class ClozeExposure
             === now()->setTimezone($target->time_zone)->toDateString();
     }
 
-    public static function record(ClozePilotAttempt $attempt, ClozePilotTarget $target): void
+    public static function record(ClozePilotAttempt $attempt, ClozePilotTarget $target, string $kind = 'display'): void
     {
         $attempt->study_time_zone ??= $target->time_zone;
         $attempt->exposed_at = now();
-        $nextDay = now()->setTimezone($attempt->study_time_zone)->addDay()->startOfDay()->utc();
-        $elapsed = now()->addHours(ClozePolicySettings::forTarget($target)['separationHours']);
+        $nextDay = $attempt->exposed_at->copy()->setTimezone($attempt->study_time_zone)->addDay()->startOfDay()->utc();
+        $elapsed = $attempt->exposed_at->copy()->addHours(ClozePolicySettings::forTarget($target)['separationHours']);
         $attempt->separation_until = $elapsed->max($nextDay);
+        ClozeExposureEvent::append($attempt, $kind);
     }
 
     public static function interveningPreview(ClozePilotAttempt $attempt): bool

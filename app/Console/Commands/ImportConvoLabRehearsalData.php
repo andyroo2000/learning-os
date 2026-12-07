@@ -30,6 +30,7 @@ class ImportConvoLabRehearsalData extends Command
      * @var list<string>
      */
     private const TARGET_TABLES = [
+        'cloze_exposure_events',
         'cloze_conversion_plans',
         'cloze_context_generations',
         'cloze_context_revisions',

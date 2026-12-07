@@ -15,7 +15,7 @@ final class ClozePolicyEligibility
         if ($role === 'production') {
             return self::production($card, $settings, $state, $active);
         }
-        if (! $active) {
+        if (! $active || in_array($card->id, $settings['keepCardIds'], true)) {
             return null;
         }
         if ($role === 'duplicate_production') {

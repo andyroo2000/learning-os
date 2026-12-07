@@ -80,6 +80,10 @@ class ClozeContextEditorTest extends TestCase
     {
         ['target' => $target, 'production' => $production, 'definition' => $definition] = $this->editorPilot();
         $content = $this->content($definition);
+        $content['sentence'] = '明日'.$content['sentence'];
+        $content['reading'] = '明日[あした] '.$content['reading'];
+        $content['audio_text'] = $content['sentence'];
+        $content['blank_start'] += 2;
         $source = Card::factory()->create(['deck_id' => $production->deck_id, 'card_type' => CardType::Recognition,
             'answer_json' => ['expression' => $content['sentence'], 'expressionReading' => $content['reading'],
                 'meaning' => $content['translation'], 'answerAudio' => ['id' => $content['audio_asset_id']]]]);
@@ -144,6 +148,25 @@ class ClozeContextEditorTest extends TestCase
         $copy['sameSenseConfirmed'] = false;
         $this->edit($id, 'copy', 0, $copy)->assertUnprocessable();
         $this->assertDatabaseMissing('cloze_pilot_contexts', ['id' => $id]);
+    }
+
+    public function test_disabled_duplicate_cannot_be_reenabled(): void
+    {
+        ['definition' => $definition] = $this->editorPilot();
+        $first = strtolower((string) Str::ulid());
+        $second = strtolower((string) Str::ulid());
+        $content = $this->content($definition);
+        $content['sentence'] = '昨日'.$content['sentence'];
+        $content['reading'] = '昨日[きのう] '.$content['reading'];
+        $content['audio_text'] = $content['sentence'];
+        $content['blank_start'] += 2;
+        $this->edit($first, 'save', 0, ['content' => $content])->assertOk();
+        $this->edit($first, 'publish', 1)->assertOk();
+        $this->edit($first, 'disable', 2)->assertOk();
+        $this->edit($second, 'save', 0, ['content' => $content])->assertOk();
+        $this->edit($second, 'publish', 1)->assertOk();
+        $this->edit($first, 'enable', 3)->assertUnprocessable();
+        $this->assertNotNull(ClozePilotContext::findOrFail($first)->disabled_at);
     }
 
     private function editorPilot(): array

@@ -9,6 +9,9 @@ final class UpdateClozePolicy
     public function handle(ClozePilotTarget $target, array $data): void
     {
         $data['settings'] = ClozePolicySettings::normalize($data['settings']);
+        if (isset($data['settings']['roles'])) {
+            $data['settings']['roles'] = ClozePolicyRoles::preserveDuplicates($target, $data['settings']['roles']);
+        }
         $merged = [...ClozePolicySettings::forTarget($target), ...$data['settings']];
         if ($target->policy_version > (int) $data['expectedVersion'] && $merged === ClozePolicySettings::forTarget($target)) {
             return;

@@ -30,6 +30,7 @@ final class ClozeContextEditor
     {
         $content = [...ClozeContextContent::publish($context->draft ?? []),
             ...array_intersect_key($context->draft ?? [], array_flip(['source_card_id', 'source_revision']))];
+        ClozeContextUniqueness::assertDistinct($context, $content);
         $bundle = ClozeContextBundle::make($target->user_id, $content);
         $newlyEnabled = $context->disabled_at !== null;
         ClozeContextEvidenceVersion::update($context, $content);

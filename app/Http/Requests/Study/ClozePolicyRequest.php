@@ -25,7 +25,7 @@ class ClozePolicyRequest extends FormRequest
             'settings.enabled' => ['sometimes', 'boolean'],
             'settings.separationHours' => ['sometimes', 'integer', 'min:24', 'max:168'],
             'settings.roles' => ['sometimes', 'array', 'max:100'],
-            'settings.roles.*' => ['required', 'in:audio,meaning,reading,comprehension'],
+            'settings.roles.*' => ['required', 'in:audio,meaning,reading,comprehension,duplicate_production'],
         ];
     }
 }

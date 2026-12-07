@@ -15,7 +15,13 @@ final class ClozePolicyEligibility
         if ($role === 'production') {
             return self::production($card, $settings, $state, $active);
         }
-        if (! $active || $settings['path'] === 'keep_both') {
+        if (! $active) {
+            return null;
+        }
+        if ($role === 'duplicate_production') {
+            return 'duplicate_production_retired';
+        }
+        if ($settings['path'] === 'keep_both') {
             return null;
         }
 

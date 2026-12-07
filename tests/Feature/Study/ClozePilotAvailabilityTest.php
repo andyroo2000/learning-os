@@ -7,6 +7,7 @@ use App\Domain\Study\ClozePilot\ClozePilotAttempt;
 use App\Domain\Study\ClozePilot\ClozePilotCards;
 use App\Domain\Study\ClozePilot\ClozePilotTarget;
 use App\Domain\Study\ClozePilot\ClozePilotView;
+use App\Domain\Study\Models\StudyPile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\ClozePilotFixture;
@@ -29,6 +30,9 @@ class ClozePilotAvailabilityTest extends TestCase
         $other = $target->replicate();
         $other->production_card_id = Card::factory()->create(['deck_id' => $sibling->deck_id])->id;
         $other->saveOrFail();
+        $pile = new StudyPile;
+        $pile->forceFill(['user_id' => $user->id, 'title' => 'Quartet', 'is_active' => true])->saveOrFail();
+        Card::query()->where('cloze_pilot_target_id', $target->id)->update(['book_pile_id' => $pile->id]);
         $targets = ClozePilotTarget::query()->where('user_id', $user->id)->get();
         $large = $this->queryCount(fn () => ClozePilotView::targets($targets, $user->id));
         $this->assertSame(3, $small);

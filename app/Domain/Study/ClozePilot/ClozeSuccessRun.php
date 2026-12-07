@@ -47,6 +47,23 @@ final class ClozeSuccessRun
             'lastReviewedAt' => $last?->reviewed_at?->toJSON(), 'lastStudyDay' => $last?->study_day];
     }
 
+    public function continuation(): array
+    {
+        return [...$this->snapshot(), 'hasSuccess' => $this->hasSuccess, 'hasListeningGap' => $this->hasListeningGap()];
+    }
+
+    private function hasListeningGap(): bool
+    {
+        foreach ($this->days as $attempt) {
+            $previous = $attempt->previous_family_exposed_at;
+            if ($previous !== null && $previous->copy()->addDays(7)->lte($attempt->reviewed_at)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function diverse(): bool
     {
         $contexts = array_unique(array_map(fn (ClozePilotAttempt $attempt): ?string => $attempt->context_id, $this->days));
@@ -73,13 +90,7 @@ final class ClozeSuccessRun
         if (end($reviews)->reviewed_at->lte($activatedAt)) {
             return false;
         }
-        foreach ($reviews as $attempt) {
-            $previous = $attempt->previous_family_exposed_at;
-            if ($previous !== null && $previous->copy()->addDays(7)->lte($attempt->reviewed_at)) {
-                return true;
-            }
-        }
 
-        return false;
+        return $this->hasListeningGap();
     }
 }

@@ -304,5 +304,113 @@
       "keep": false,
       "mastery": "apprentice"
     }
+  ],
+  "runCases": [
+    {
+      "name": "first daily audio after long gap",
+      "events": [
+        {
+          "at": "2026-11-01T12:00:00Z",
+          "rating": "good",
+          "previous": "2026-10-24T12:00:00Z",
+          "kind": "review",
+          "sameDayRelearning": false
+        }
+      ],
+      "expected": {
+        "dayCount": 1,
+        "hasSuccess": true,
+        "hasListeningGap": true
+      }
+    },
+    {
+      "name": "later same day cannot earn gap",
+      "events": [
+        {
+          "at": "2026-11-01T12:00:00Z",
+          "rating": "good",
+          "previous": null,
+          "kind": "review",
+          "sameDayRelearning": false
+        },
+        {
+          "at": "2026-11-01T13:00:00Z",
+          "rating": "good",
+          "previous": "2026-10-24T12:00:00Z",
+          "kind": "review",
+          "sameDayRelearning": false
+        }
+      ],
+      "expected": {
+        "dayCount": 1,
+        "hasSuccess": true,
+        "hasListeningGap": false
+      }
+    },
+    {
+      "name": "lapse resets gap but not prior success",
+      "events": [
+        {
+          "at": "2026-11-01T12:00:00Z",
+          "rating": "good",
+          "previous": "2026-10-24T12:00:00Z",
+          "kind": "review",
+          "sameDayRelearning": false
+        },
+        {
+          "at": "2026-11-02T12:00:00Z",
+          "rating": "again",
+          "previous": null,
+          "kind": "review",
+          "sameDayRelearning": false
+        }
+      ],
+      "expected": {
+        "dayCount": 0,
+        "hasSuccess": true,
+        "hasListeningGap": false
+      }
+    },
+    {
+      "name": "lessons and practice are not retrieval evidence",
+      "events": [
+        {
+          "at": "2026-11-01T12:00:00Z",
+          "rating": "good",
+          "previous": null,
+          "kind": "lesson",
+          "sameDayRelearning": false
+        },
+        {
+          "at": "2026-11-02T12:00:00Z",
+          "rating": "good",
+          "previous": null,
+          "kind": "practice",
+          "sameDayRelearning": false
+        }
+      ],
+      "expected": {
+        "dayCount": 0,
+        "hasSuccess": false,
+        "hasListeningGap": false
+      }
+    },
+    {
+      "name": "same day relearning unlocks without a distinct day",
+      "events": [
+        {
+          "at": "2026-11-01T12:00:00Z",
+          "rating": "hard",
+          "previous": null,
+          "kind": "review",
+          "sameDayRelearning": true
+        }
+      ],
+      "expected": {
+        "dayCount": 0,
+        "hasSuccess": true,
+        "hasListeningGap": false
+      }
+    }
   ]
 }

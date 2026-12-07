@@ -7,6 +7,7 @@ use App\Domain\Flashcards\Sync\CardSyncPayload;
 use App\Domain\Study\ClozePilot\ClozeContextEditor;
 use App\Domain\Study\ClozePilot\ClozePilotConflict;
 use App\Domain\Study\ClozePilot\ClozePilotTarget;
+use App\Domain\Study\ClozePilot\ClozeWordIdentity;
 use App\Domain\Study\ClozePilot\RefreshClozePolicy;
 use App\Domain\Sync\Actions\RecordSyncFeedEntryAction;
 use App\Domain\Sync\Data\RecordSyncFeedEntryData;
@@ -29,6 +30,7 @@ final class ApplyClozeConversion
             throw new ClozePilotConflict('conversion_stale', 'A selected card changed. Create a new conversion preview.');
         }
         app(PreviewClozeConversion::class)->assertUnused($data);
+        ClozeWordIdentity::assertAvailable($plan->user_id, $data);
         $target = $this->createTarget($plan, $cards->get($data['productionCardId']));
         $editor = app(ClozeContextEditor::class);
         foreach ($data['contexts'] as $definition) {

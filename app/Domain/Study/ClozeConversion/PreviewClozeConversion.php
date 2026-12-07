@@ -6,6 +6,7 @@ use App\Domain\Study\ClozePilot\ClozeContextBundle;
 use App\Domain\Study\ClozePilot\ClozePilotConflict;
 use App\Domain\Study\ClozePilot\ClozePilotContext;
 use App\Domain\Study\ClozePilot\ClozePilotTarget;
+use App\Domain\Study\ClozePilot\ClozeWordIdentity;
 
 final class PreviewClozeConversion
 {
@@ -22,6 +23,7 @@ final class PreviewClozeConversion
 
             return $existing;
         }
+        ClozeWordIdentity::assertAvailable($userId, $data);
         $cards = ClozeConversionCards::load($userId, $data);
         $this->assertUnused($data);
         foreach ($data['contexts'] as $context) {

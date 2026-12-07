@@ -26,7 +26,7 @@ final class ClozePilotView
         $cards ??= ClozePilotCards::forTarget($target);
 
         return [
-            'id' => $target->id, 'label' => $target->label, 'sense' => $target->sense,
+            'id' => $target->id, 'label' => $target->label, 'reading' => $target->word_reading, 'sense' => $target->sense,
             'timeZone' => $target->time_zone,
             'policy' => ClozePolicySettings::forTarget($target), 'policyVersion' => $target->policy_version,
             'evidence' => $target->policy_state ?? [],

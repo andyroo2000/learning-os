@@ -30,6 +30,8 @@ class StudyOverviewCompatibilityResource extends JsonResource
             'reviewCount' => $this->overviewValue('review_count'),
             'suspendedCount' => $this->overviewValue('suspended_count'),
             'totalCards' => $this->overviewValue('total_cards'),
+            'clozeDelayedCount' => $this->overviewValue('cloze_delayed_count'),
+            'clozeBlockedCount' => $this->overviewValue('cloze_blocked_count'),
             'latestImport' => $this->latestImport(),
             'nextDueAt' => $this->overviewValue('next_due_at'),
             'masterySpread' => $this->overviewValue('mastery_spread'),
@@ -91,21 +93,32 @@ class StudyOverviewCompatibilityResource extends JsonResource
                 continue;
             }
 
-            foreach (['vocabulary', 'grammar'] as $kind) {
-                $metric = $kinds[$kind] ?? null;
+            $mapped = $this->jlptKinds($kinds);
+            if ($mapped !== []) {
+                $result[$level] = $mapped;
+            }
+        }
 
-                if (is_array($metric)) {
-                    $result[$level][$kind] = [
-                        'masteryPercent' => $metric['mastery_percent'],
-                        'known' => $metric['known'],
-                        'knownFromCards' => $metric['known_from_cards'],
-                        'knownFromWaniKani' => $metric['known_from_wanikani'],
-                        'knownFromBoth' => $metric['known_from_both'],
-                        'matched' => $metric['matched'],
-                        'covered' => $metric['covered'],
-                        'total' => $metric['total'],
-                    ];
-                }
+        return $result;
+    }
+
+    private function jlptKinds(array $kinds): array
+    {
+        $result = [];
+        foreach (['vocabulary', 'grammar'] as $kind) {
+            $metric = $kinds[$kind] ?? null;
+
+            if (is_array($metric)) {
+                $result[$kind] = [
+                    'masteryPercent' => $metric['mastery_percent'],
+                    'known' => $metric['known'],
+                    'knownFromCards' => $metric['known_from_cards'],
+                    'knownFromWaniKani' => $metric['known_from_wanikani'],
+                    'knownFromBoth' => $metric['known_from_both'],
+                    'matched' => $metric['matched'],
+                    'covered' => $metric['covered'],
+                    'total' => $metric['total'],
+                ];
             }
         }
 

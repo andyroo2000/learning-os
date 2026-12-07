@@ -24,7 +24,7 @@ class StudyCardSummaryResource extends JsonResource
     public function toArray(Request $request): array
     {
         return [
-            ...($this->cloze_pilot_target_id !== null ? ['requiredReviewCapability' => 'rotating_cloze_online_v1'] : []),
+            ...($this->cloze_pilot_target_id !== null ? ['requiredReviewCapability' => 'rotating_cloze_online_v1', 'clozeTargetId' => $this->cloze_pilot_target_id] : []),
             ...(($this->learn_soon ?? false) ? ['learnSoon' => true] : []),
             ...CardBookSource::fields($this->resource, 'bookSource'),
             'id' => $this->resource->clientId(),

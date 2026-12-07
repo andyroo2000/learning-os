@@ -6,14 +6,18 @@ use Illuminate\Support\Collection;
 
 final class BeginClozePilotAttempt
 {
-    public function handle(ClozePilotTarget $target): ?ClozePilotAttempt
+    public function handle(ClozePilotTarget $target, ?string $cardId = null): ?ClozePilotAttempt
     {
         $cards = ClozePilotCards::forTarget($target, true)->keyBy('id');
-        $pending = $this->resume($target, $cards);
-        if ($pending !== null) {
-            return $pending;
+        if ($cardId !== null) {
+            abort_unless($cards->has($cardId), 404);
         }
-        $card = ClozePilotCards::due($target, $cards);
+        $pending = $this->resume($target, $cards, $cardId);
+        if ($pending !== null) {
+            return $cardId === null || $pending->card_id === $cardId ? $pending : null;
+        }
+        $selection = $cardId === null ? $cards : $cards->only([$cardId]);
+        $card = ClozePilotCards::due($target, $selection);
         if ($card === null) {
             return null;
         }
@@ -39,7 +43,7 @@ final class BeginClozePilotAttempt
         return $attempt;
     }
 
-    private function resume(ClozePilotTarget $target, Collection $cards): ?ClozePilotAttempt
+    private function resume(ClozePilotTarget $target, Collection $cards, ?string $cardId): ?ClozePilotAttempt
     {
         $pending = ClozePilotAttempt::query()->where('target_id', $target->id)
             ->whereNull('offline_lease_id')->whereIn('status', ['started', 'revealed'])->where('practice', false)->orderBy('id')->first();
@@ -52,6 +56,9 @@ final class BeginClozePilotAttempt
             $pending->saveOrFail();
 
             return null;
+        }
+        if ($cardId !== null && $pending->card_id !== $cardId) {
+            return $pending;
         }
         // Resuming displays the same frozen context, but is a fresh exposure.
         $pending->primed = $pending->primed || ClozeExposure::interveningPreview($pending);

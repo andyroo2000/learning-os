@@ -123,16 +123,20 @@ class Card extends Model
     }
 
     /**
+     * Legacy progression gates apply to both ordinary and explicitly eligible rotating cards.
+     *
      * @param  Builder<static>  $query
+     * @param  list<string>  $rotatingCardIds  Owner-scoped snapshot IDs; omitted for unsupported clients.
      * @return Builder<static>
      */
-    public function scopeWhereProgressionAvailable(Builder $query): Builder
+    public function scopeWhereProgressionAvailable(Builder $query, array $rotatingCardIds = []): Builder
     {
-        return $query->whereNull('cards.cloze_pilot_target_id')->where(function (Builder $query): void {
-            $query
-                ->whereNull('cards.variant_status')
-                ->orWhere('cards.variant_status', VocabVariantStatus::Available->value);
-        });
+        return $query->where(fn (Builder $query) => $query->whereNull('cards.cloze_pilot_target_id')
+            ->orWhereIn('cards.id', $rotatingCardIds))->where(function (Builder $query): void {
+                $query
+                    ->whereNull('cards.variant_status')
+                    ->orWhere('cards.variant_status', VocabVariantStatus::Available->value);
+            });
     }
 
     public function isProgressionAvailable(): bool

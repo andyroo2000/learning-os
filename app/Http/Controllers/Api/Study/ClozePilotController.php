@@ -9,6 +9,7 @@ use App\Domain\Study\ClozePilot\ClozePilotView;
 use App\Domain\Study\ClozePilot\CompleteClozePilotAttempt;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Study\ClozePilotAttemptRequest;
+use App\Http\Requests\Study\ClozePilotBeginRequest;
 use App\Http\Support\AuthenticatedUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,10 +23,10 @@ class ClozePilotController extends Controller
         return response()->json(['targets' => ClozePilotView::targets($targets, AuthenticatedUser::id($request))]);
     }
 
-    public function begin(Request $request, string $targetId): JsonResponse
+    public function begin(ClozePilotBeginRequest $request, string $targetId): JsonResponse
     {
-        return app(ClozePilotAccess::class)->locked(AuthenticatedUser::id($request), $targetId, function (ClozePilotTarget $target): JsonResponse {
-            $attempt = app(BeginClozePilotAttempt::class)->handle($target);
+        return app(ClozePilotAccess::class)->locked(AuthenticatedUser::id($request), $targetId, function (ClozePilotTarget $target) use ($request): JsonResponse {
+            $attempt = app(BeginClozePilotAttempt::class)->handle($target, $request->cardId());
 
             return response()->json(['attempt' => ClozePilotView::attempt($attempt), 'target' => ClozePilotView::target($target)]);
         });

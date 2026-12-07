@@ -18,7 +18,7 @@ class ClozeActivityController extends Controller
         return app(ClozePilotAccess::class)->locked(AuthenticatedUser::id($request), $targetId, function (ClozePilotTarget $target) use ($request, $activityId): JsonResponse {
             $attempt = app(BeginClozeActivity::class)->handle($target, $activityId, $request->validated());
 
-            return response()->json(['attempt' => $request->validated('kind') === 'practice' ? ClozePilotView::attempt($attempt) : null, 'target' => ClozePilotView::target($target)]);
+            return response()->json(['activityId' => $attempt->id, 'attempt' => $request->validated('kind') === 'practice' ? ClozePilotView::attempt($attempt) : null, 'target' => ClozePilotView::target($target)]);
         });
     }
 }

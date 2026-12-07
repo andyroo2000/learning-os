@@ -7,12 +7,15 @@ use App\Http\Controllers\Api\Study\ClozeActivityController;
 use App\Http\Controllers\Api\Study\ClozeContextController;
 use App\Http\Controllers\Api\Study\ClozeContextGenerationController;
 use App\Http\Controllers\Api\Study\ClozeConversionController;
+use App\Http\Controllers\Api\Study\ClozeIntroductionController;
 use App\Http\Controllers\Api\Study\ClozeOfflineController;
 use App\Http\Controllers\Api\Study\ClozePilotController;
 use App\Http\Controllers\Api\Study\ClozePolicyController;
 use Illuminate\Support\Facades\Route;
 
 return static function (): void {
+    Route::post('/study/cloze-pilot/{targetId}/offline/{leaseId}/introductions/{reservationId}', [ClozeIntroductionController::class, 'store'])
+        ->middleware('throttle:'.CardReviewEventCreateRateLimiter::NAME);
     Route::post('/study/cloze-pilot/{targetId}/offline/{leaseId}/events', [ClozeOfflineController::class, 'sync'])
         ->middleware('throttle:'.CardReviewEventCreateRateLimiter::NAME);
     Route::post('/study/cloze-pilot/{targetId}/offline/{leaseId}', [ClozeOfflineController::class, 'prepare'])

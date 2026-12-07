@@ -54,7 +54,7 @@ final class ClozePolicyEvidence
             'diverse' => $this->production->diverse(), 'productionReady' => $this->productionReady(),
             'meaningRetirementEarned' => $this->everProductionReady,
             'audioRetirementEarned' => $this->everListeningReady,
-            'usableContexts' => $this->contexts->count(),
+            'usableContexts' => $this->contexts->count(), 'productionRun' => $this->production->snapshot(),
         ];
     }
 }

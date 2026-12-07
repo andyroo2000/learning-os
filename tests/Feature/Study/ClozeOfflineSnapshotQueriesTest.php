@@ -20,8 +20,11 @@ class ClozeOfflineSnapshotQueriesTest extends TestCase
         ['target' => $target, 'user' => $user, 'recognition' => $card] = $this->pilot();
         $prepare = fn () => app(ClozePilotAccess::class)->locked($user->id, $target->id,
             fn ($locked) => app(CreateClozeOfflineLease::class)->handle($locked, (string) Str::ulid()));
+        $initialEvidence = $target->policy_state;
         $small = $this->queries($prepare);
         Card::factory()->count(8)->create(['deck_id' => $card->deck_id, 'cloze_pilot_target_id' => $target->id]);
+        // Compare equal starting evidence: both exports perform the same refresh write.
+        $target->refresh()->forceFill(['policy_state' => $initialEvidence])->saveOrFail();
         $large = $this->queries($prepare);
         $this->assertGreaterThan(0, $small);
         $this->assertSame($small, $large);

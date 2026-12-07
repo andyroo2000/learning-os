@@ -33,10 +33,17 @@ final class ClozeContextSource
             'reading' => $answer['restoredTextReading'] ?? $answer['expressionReading'] ?? null,
             'translation' => $answer['meaning'] ?? $answer['sentenceEn'] ?? null,
             'audio_asset_id' => $audio['id'] ?? null, 'audio_text' => $audio === null ? null : $sentence,
-            'audio_source' => $audio['source'] ?? null,
+            'audio_source' => self::audioSource($audio),
             'voice_id' => $answer['answerAudioVoiceId'] ?? null,
             'source_reference' => $card->book_reference,
             'source_card_id' => $card->id, 'source_revision' => $card->content_revision,
         ];
+    }
+
+    private static function audioSource(?array $audio): ?string
+    {
+        $source = $audio['source'] ?? null;
+
+        return in_array($source, ['imported', 'generated', 'recorded'], true) ? $source : null;
     }
 }

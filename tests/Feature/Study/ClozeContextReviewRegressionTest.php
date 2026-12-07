@@ -35,6 +35,12 @@ class ClozeContextReviewRegressionTest extends TestCase
             ->assertJsonPath('context.draft.audio_asset_id', $audio->id)
             ->assertJsonPath('context.draft.audio_source', 'recorded');
         $this->assertTrue($card->mediaAssets()->whereKey($audio->id)->exists());
+        $source->answer_json = [...$source->answer_json, 'answerAudio' => ['id' => $audio->id, 'source' => 'legacy-upload']];
+        $source->saveOrFail();
+        $payload['sourceRevision'] = $source->fresh()->content_revision;
+        $this->putJson($this->url($target->id, $contexts[2]->id), $payload)->assertOk()
+            ->assertJsonPath('context.draft.audio_asset_id', $audio->id)
+            ->assertJsonPath('context.draft.audio_source', null);
     }
 
     public function test_reenabled_context_joins_the_current_rotation_cycle(): void

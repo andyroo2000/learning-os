@@ -6,6 +6,7 @@ use App\Domain\Flashcards\Enums\CardStudyStatus;
 use App\Domain\Reviews\Support\CardReviewStateSnapshot;
 use App\Domain\Study\ClozeOffline\ClozeOfflineLease;
 use App\Domain\Study\ClozePilot\ClozePilotAttempt;
+use App\Domain\Sync\Actions\RecordSyncFeedEntryAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -150,6 +151,45 @@ class ClozeOfflineSyncTest extends TestCase
         }
         $historyReads = array_filter($queries, fn (array $query): bool => str_starts_with($query['query'], 'select * from "cloze_exposure_events"'));
         $this->assertCount(1, $historyReads);
+    }
+
+    public function test_reconciliation_failure_rolls_back_audit_tombstone_and_receipt(): void
+    {
+        $fixture = $this->prepared();
+        $input = $this->event($fixture, 'audio');
+        $this->travel(2)->seconds();
+        $online = $this->beginPilot($fixture['target']->id);
+        $this->actOnPilot($fixture['target']->id, $online['id'], 'reveal')->assertOk();
+        $this->actOnPilot($fixture['target']->id, $online['id'], 'good')->assertOk();
+        $before = CardReviewStateSnapshot::beforeReview($fixture['production']->fresh());
+        $mock = \Mockery::mock(RecordSyncFeedEntryAction::class);
+        $mock->shouldReceive('handle')->once()->andThrow(new \RuntimeException('injected feed failure'));
+        $this->instance(RecordSyncFeedEntryAction::class, $mock);
+        $this->withoutExceptionHandling();
+        try {
+            $this->postJson($fixture['url'], $input);
+            $this->fail('Expected the injected sync failure.');
+        } catch (\RuntimeException $failure) {
+            $this->assertSame('injected feed failure', $failure->getMessage());
+        }
+        $this->assertDatabaseCount('card_review_events', 1);
+        $this->assertDatabaseCount('cloze_offline_receipts', 0);
+        $this->assertDatabaseCount('cloze_exposure_events', 3);
+        $this->assertNull(ClozePilotAttempt::findOrFail($online['id'])->reconciled_review);
+        $this->assertSame($before, CardReviewStateSnapshot::beforeReview($fixture['production']->fresh()));
+        app()->forgetInstance(RecordSyncFeedEntryAction::class);
+        $this->postJson($fixture['url'], $input)->assertOk();
+        $this->assertDatabaseCount('card_review_events', 0);
+    }
+
+    public function test_expired_bundle_accepts_late_upload_only_for_times_inside_its_window(): void
+    {
+        $fixture = $this->prepared();
+        $input = $this->event($fixture, 'preview');
+        $this->travel(6)->days();
+        $this->postJson($fixture['url'], $input)->assertOk();
+        $this->postJson($fixture['url'], [...$this->event($fixture, 'preview'), 'shownAt' => now()->toJSON()])->assertUnprocessable();
+        $this->assertDatabaseCount('cloze_offline_receipts', 1);
     }
 
     private function prepared(): array

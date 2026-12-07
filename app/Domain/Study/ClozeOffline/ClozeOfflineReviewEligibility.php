@@ -58,6 +58,7 @@ final class ClozeOfflineReviewEligibility
     {
         $reviews = CardReviewEvent::query()->where('card_id', $card->id)->where('reviewed_at', '>=', $lease->issued_at)
             ->orderBy('reviewed_at')->orderBy('id')->get();
+        // Canonical cloze reviews deliberately use their attempt ULID as the review-event identity.
         $owned = ClozePilotAttempt::query()->where('offline_lease_id', $lease->id)->whereIn('id', $reviews->modelKeys())->pluck('id');
         if ($owned->count() !== $reviews->count()) {
             return 'concurrent_review';

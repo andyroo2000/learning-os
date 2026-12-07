@@ -1,0 +1,136 @@
+<?php
+
+namespace Tests\Feature\Study;
+
+use App\Domain\Flashcards\Enums\CardStudyStatus;
+use App\Domain\Reviews\Support\CardReviewStateSnapshot;
+use App\Domain\Study\ClozePilot\ClozePilotAttempt;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\Support\ClozePilotFixture;
+use Tests\TestCase;
+
+class ClozeOfflineSyncTest extends TestCase
+{
+    use ClozePilotFixture, RefreshDatabase;
+
+    public function test_late_preview_removes_primed_review_and_preserves_manual_due_change(): void
+    {
+        $fixture = $this->prepared();
+        ['target' => $target, 'production' => $card] = $fixture;
+        $preview = $this->event($fixture, 'preview');
+        $this->travel(2)->seconds();
+        $attempt = $this->beginPilot($target->id);
+        $this->actOnPilot($target->id, $attempt['id'], 'reveal')->assertOk();
+        $this->actOnPilot($target->id, $attempt['id'], 'good')->assertOk();
+        $this->assertDatabaseCount('card_review_events', 1);
+        $manualDue = now()->addMonth()->toJSON();
+        $card->refresh()->forceFill(['due_at' => $manualDue])->saveOrFail();
+        $response = $this->postJson($fixture['url'], $preview)->assertOk();
+        $response->assertJsonPath('outcome.invalidatedReviewIds', [$attempt['id']]);
+        $this->assertDatabaseCount('card_review_events', 0);
+        $this->assertSame($manualDue, $card->fresh()->due_at->toJSON());
+        $this->assertNotNull(ClozePilotAttempt::findOrFail($attempt['id'])->reconciled_review);
+        $count = DB::table('sync_feed_entries')->count();
+        $exposures = DB::table('cloze_exposure_events')->count();
+        $this->postJson($fixture['url'], $preview)->assertOk()->assertExactJson($response->json());
+        $this->assertDatabaseCount('sync_feed_entries', $count);
+        $this->assertDatabaseCount('cloze_exposure_events', $exposures);
+    }
+
+    public function test_unprimed_offline_review_advances_once_and_rejects_changed_retry(): void
+    {
+        $fixture = $this->prepared();
+        $input = $this->event($fixture, 'review');
+        $input['revealedAt'] = now()->addSecond()->toJSON();
+        $input['reviewedAt'] = now()->addSeconds(2)->toJSON();
+        $input['rating'] = 'good';
+        $this->travel(3)->seconds();
+        $response = $this->postJson($fixture['url'], $input)->assertOk()->assertJsonPath('outcome.status', 'graded');
+        $state = CardReviewStateSnapshot::beforeReview($fixture['production']->fresh());
+        $this->assertDatabaseCount('card_review_events', 1);
+        $this->postJson($fixture['url'], $input)->assertOk()->assertExactJson($response->json());
+        $this->assertSame($state, CardReviewStateSnapshot::beforeReview($fixture['production']->fresh()));
+        $this->postJson($fixture['url'], [...$input, 'rating' => 'easy'])->assertConflict();
+        $this->assertDatabaseCount('card_review_events', 1);
+    }
+
+    public function test_preview_uploaded_first_makes_later_offline_recall_practice(): void
+    {
+        $fixture = $this->prepared();
+        $this->postJson($fixture['url'], $this->event($fixture, 'audio'))->assertOk();
+        $this->travel(2)->seconds();
+        $input = [...$this->event($fixture, 'review'), 'revealedAt' => now()->toJSON(), 'reviewedAt' => now()->toJSON(), 'rating' => 'good'];
+        $this->postJson($fixture['url'], $input)->assertOk()->assertJsonPath('outcome.reason', 'primed');
+        $this->assertDatabaseCount('card_review_events', 0);
+    }
+
+    public function test_incremental_prompt_reveal_grade_keeps_a_frozen_identity(): void
+    {
+        $fixture = $this->prepared();
+        $input = $this->event($fixture, 'review');
+        $this->postJson($fixture['url'], $input)->assertOk()->assertJsonPath('outcome.status', 'started');
+        $this->actOnPilot($fixture['target']->id, $input['attemptId'], 'reveal')->assertConflict();
+        $this->travel(1)->seconds();
+        $input = [...$input, 'id' => $this->id(), 'revealedAt' => now()->toJSON()];
+        $this->postJson($fixture['url'], $input)->assertOk()->assertJsonPath('outcome.status', 'revealed');
+        $this->travel(1)->seconds();
+        $input = [...$input, 'id' => $this->id(), 'reviewedAt' => now()->toJSON(), 'rating' => 'good'];
+        $this->postJson($fixture['url'], $input)->assertOk()->assertJsonPath('outcome.status', 'graded');
+        $this->assertDatabaseCount('cloze_exposure_events', 3);
+        $this->assertDatabaseCount('card_review_events', 1);
+        $this->postJson($fixture['url'], [...$input, 'id' => $this->id(), 'shownAt' => Carbon::parse($input['shownAt'])->addMillisecond()->toJSON()])->assertConflict();
+    }
+
+    public function test_manual_suspension_turns_offline_grade_into_practice(): void
+    {
+        $fixture = $this->prepared();
+        $fixture['production']->forceFill(['study_status' => CardStudyStatus::Suspended])->saveOrFail();
+        $input = [...$this->event($fixture, 'review'), 'revealedAt' => now()->toJSON(), 'reviewedAt' => now()->toJSON(), 'rating' => 'good'];
+        $this->postJson($fixture['url'], $input)->assertOk()->assertJsonPath('outcome.reason', 'manual_state_changed');
+        $this->assertDatabaseCount('card_review_events', 0);
+        $this->assertSame(CardStudyStatus::Suspended, $fixture['production']->fresh()->study_status);
+    }
+
+    public function test_invalid_phase_and_outside_window_are_side_effect_free(): void
+    {
+        $fixture = $this->prepared();
+        $input = $this->event($fixture, 'preview');
+        $this->postJson($fixture['url'], [...$input, 'reviewedAt' => now()->toJSON()])->assertUnprocessable();
+        $this->postJson($fixture['url'], [...$input, 'shownAt' => now()->subDay()->toJSON()])->assertUnprocessable();
+        $this->postJson($fixture['url'], [...$input, 'shownAt' => 'tomorrow'])->assertUnprocessable();
+        $this->assertDatabaseCount('cloze_exposure_events', 0);
+        $this->assertDatabaseCount('cloze_offline_receipts', 0);
+    }
+
+    private function prepared(): array
+    {
+        $this->travelTo(Carbon::parse('2026-12-07T12:00:00.000Z'));
+        $fixture = $this->pilot();
+        $fixture['production']->forceFill(['study_status' => CardStudyStatus::Review,
+            'introduced_at' => now()->subDay(), 'due_at' => now()->subMinute()])->saveOrFail();
+        $fixture['target']->forceFill(['remaining_context_ids' => array_column($fixture['definition']['contexts'], 'id')])->saveOrFail();
+        $url = '/api/study/cloze-pilot/'.$fixture['target']->id.'/offline/'.$this->id();
+        $lease = $this->postJson($url)->assertOk()->json('lease');
+        $this->travel(1)->seconds();
+
+        return [...$fixture, 'url' => $url.'/events', 'lease' => $lease];
+    }
+
+    private function event(array $fixture, string $kind): array
+    {
+        $id = $fixture['lease']['snapshot']['rotation']['remainingContextIds'][0];
+        $context = collect($fixture['lease']['snapshot']['contexts'])->firstWhere('id', $id);
+
+        return ['id' => $this->id(), 'attemptId' => $this->id(), 'cardId' => $fixture['production']->id,
+            'kind' => $kind, 'contextId' => $context['id'], 'contextRevision' => $context['revision'],
+            'shownAt' => now()->toJSON(), 'timeZone' => 'America/New_York'];
+    }
+
+    private function id(): string
+    {
+        return strtolower((string) Str::ulid());
+    }
+}

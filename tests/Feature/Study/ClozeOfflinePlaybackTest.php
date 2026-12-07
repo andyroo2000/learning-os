@@ -40,6 +40,9 @@ class ClozeOfflinePlaybackTest extends TestCase
         $this->assertSame($attemptId, $event->attempt_id);
         $this->assertSame($playedAt, Carbon::parse($event->occurred_at, 'UTC')->toJSON());
         $this->assertDatabaseCount('card_review_events', 0);
+        DB::table('cloze_offline_leases')->where('id', $leaseId)->delete();
+        $this->postJson($lateUrl, $input)->assertConflict()->assertJsonPath('reason', 'playback_expired');
+        $this->postJson($url, $input)->assertExactJson($response);
     }
 
     public function test_prompt_audio_is_allowed_only_when_it_exists_on_the_frozen_prompt(): void

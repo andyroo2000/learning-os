@@ -29,6 +29,10 @@ final class ClozePlaybackWindow
     private static function requireLeaseWindow(ClozePilotAttempt $attempt, Carbon $at): void
     {
         if ($attempt->offline_lease_id === null) {
+            if ($attempt->offline_input !== null) {
+                throw new ClozePilotConflict('playback_expired', 'The prepared review window is no longer available.');
+            }
+
             return;
         }
         $lease = ClozeOfflineLease::query()->findOrFail($attempt->offline_lease_id);

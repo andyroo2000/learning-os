@@ -29,6 +29,9 @@ class ClozePlaybackTest extends TestCase
         $this->postJson($url, $input)->assertConflict();
         $this->actOnPilot($target->id, $attempt['id'], 'reveal')->assertOk();
         $response = $this->postJson($url, $input)->assertOk()->json();
+        $receipt = ClozePlaybackReceipt::query()->sole();
+        $receipt->input = array_reverse($receipt->input, true);
+        $receipt->saveOrFail();
         $ledger = DB::table('cloze_exposure_events')->orderBy('id')->get();
         $this->travel(2)->minutes();
         $this->postJson($url, $input)->assertExactJson($response);
@@ -37,6 +40,9 @@ class ClozePlaybackTest extends TestCase
         $this->actOnPilot($target->id, $attempt['id'], 'good')->assertOk()->assertJsonPath('attempt.status', 'graded');
         $this->assertDatabaseCount('card_review_events', 1);
         $this->assertSame(1, DB::table('cloze_exposure_events')->where('kind', 'answer_audio')->count());
+        $otherAttempt = strtolower((string) Str::ulid());
+        $this->postJson('/api/study/cloze-pilot/'.$target->id.'/activities/'.$otherAttempt, ['kind' => 'practice'])->assertOk();
+        $this->postJson(str_replace($attempt['id'], $otherAttempt, $url), $input)->assertConflict()->assertJsonPath('reason', 'playback_changed');
         $this->actingAs(User::factory()->create());
         $this->postJson($url, $input)->assertNotFound();
     }
@@ -75,7 +81,8 @@ class ClozePlaybackTest extends TestCase
             $this->postJson($url, ['surface' => 'answer', 'playedAt' => $invalid])->assertUnprocessable();
         }
         $this->actOnPilot($fixture['target']->id, $attempt['id'], 'reveal')->assertOk();
-        foreach (['prompt' => now()->toJSON(), 'answer' => now()->addMinutes(1)->toJSON()] as $surface => $playedAt) {
+        foreach ([['prompt', now()->toJSON()], ['answer', now()->addMinutes(1)->toJSON()],
+            ['answer', now()->subMinute()->toJSON()]] as [$surface, $playedAt]) {
             $this->postJson($url, compact('surface', 'playedAt'))->assertConflict();
         }
         $this->postJson($this->url($fixture['target']->id, strtolower((string) Str::ulid())),

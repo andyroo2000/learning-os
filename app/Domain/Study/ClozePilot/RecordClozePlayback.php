@@ -41,7 +41,10 @@ final class RecordClozePlayback
     private function retry(ClozePlaybackReceipt $receipt, ClozePilotTarget $target, string $attemptId, array $input): array
     {
         abort_unless($receipt->target_id === $target->id, 404);
-        if ($receipt->attempt_id !== $attemptId || $receipt->input !== $input) {
+        $stored = $receipt->input;
+        ksort($stored);
+        ksort($input);
+        if ($receipt->attempt_id !== $attemptId || $stored !== $input) {
             throw new ClozePilotConflict('playback_changed', 'Use a new identity for each audio playback.');
         }
 

@@ -1,0 +1,16 @@
+<?php
+
+namespace App\Domain\Study\ClozePilot;
+
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\Model;
+
+class ClozePilotContext extends Model
+{
+    use HasUlids;
+
+    protected function casts(): array
+    {
+        return ['bundle' => 'array', 'disabled_at' => 'datetime'];
+    }
+}

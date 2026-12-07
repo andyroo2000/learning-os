@@ -17,6 +17,7 @@ use App\Domain\Reviews\Support\CardReviewEventIdentity;
 use App\Domain\Reviews\Support\CardReviewStateSnapshot;
 use App\Domain\Reviews\Support\ReviewCardBatchConflictValidator;
 use App\Domain\Reviews\Sync\CardReviewEventSyncPayload;
+use App\Domain\Study\ClozePilot\ClozePilotReviewGuard;
 use App\Domain\Sync\Actions\RecordSyncFeedEntryAction;
 use App\Domain\Sync\Data\RecordSyncFeedEntryData;
 use App\Domain\Sync\Enums\SyncFeedOperation;
@@ -88,44 +89,9 @@ class ReviewCardBatchAction
                 ->map(fn (array $item): array => $this->rowForInsert($item, $now))
                 ->values();
 
-            if ($rows->isNotEmpty()) {
-                DB::statement('SAVEPOINT '.self::INSERT_SAVEPOINT);
-
-                try {
-                    CardReviewEvent::query()->insert($rows->all());
-                    DB::statement('RELEASE SAVEPOINT '.self::INSERT_SAVEPOINT);
-                } catch (QueryException $exception) {
-                    DB::statement('ROLLBACK TO SAVEPOINT '.self::INSERT_SAVEPOINT);
-                    DB::statement('RELEASE SAVEPOINT '.self::INSERT_SAVEPOINT);
-
-                    if (! IntegrityConstraintViolation::matches($exception)) {
-                        throw $exception;
-                    }
-
-                    $reviewEventsBySyncKey = $this->existingReviewEventsBySyncKeyWithOwnerContext($preparedItems);
-
-                    if ($rows->contains(fn (array $item): bool => ! $reviewEventsBySyncKey->has($item['sync_key']))) {
-                        // A partial match is not a clean retry; surface the original database error.
-                        throw $exception;
-                    }
-
-                    // Another writer may have inserted between the pre-check and the failed bulk insert.
-                    // These fresh reads are a best-effort race re-check, not a single snapshot.
-                    // Under repeatable-read isolation they may still see the original snapshot; the
-                    // partial-match guard above then surfaces the database error for a client retry.
-                    // Keep the original card snapshot; it is the ownership context for this rolled-back write attempt.
-                    $this->conflictValidator()->assertMatches(
-                        preparedItems: $preparedItems,
-                        reviewEventsBySyncKey: $reviewEventsBySyncKey,
-                        reviewEventsById: $this->existingReviewEventsByProvidedId($preparedItems),
-                        cardsById: $cardsById,
-                    );
-
-                    // The unique constraint failed a single atomic insert; all items already exist.
-                    return ReviewCardBatchResult::withoutCreatedEvents(
-                        $this->reviewEventsForPreparedItems($preparedItems, $reviewEventsBySyncKey),
-                    );
-                }
+            $retry = $this->insertOrRecoverRetry($rows, $preparedItems, $cardsById);
+            if ($retry !== null) {
+                return $retry;
             }
 
             $reviewEventsBySyncKey = $this->existingReviewEventsBySyncKeyForResponse($preparedItems);
@@ -141,6 +107,68 @@ class ReviewCardBatchAction
                 ? ReviewCardBatchResult::withCreatedEvents($reviewEvents)
                 : ReviewCardBatchResult::withoutCreatedEvents($reviewEvents);
         });
+    }
+
+    private function insertOrRecoverRetry(Collection $rows, Collection $preparedItems, Collection $cardsById): ?ReviewCardBatchResult
+    {
+        if ($rows->isEmpty()) {
+            return null;
+        }
+
+        DB::statement('SAVEPOINT '.self::INSERT_SAVEPOINT);
+
+        try {
+            CardReviewEvent::query()->insert($rows->all());
+            DB::statement('RELEASE SAVEPOINT '.self::INSERT_SAVEPOINT);
+        } catch (QueryException $exception) {
+            DB::statement('ROLLBACK TO SAVEPOINT '.self::INSERT_SAVEPOINT);
+            DB::statement('RELEASE SAVEPOINT '.self::INSERT_SAVEPOINT);
+
+            if (! IntegrityConstraintViolation::matches($exception)) {
+                throw $exception;
+            }
+
+            $reviewEventsBySyncKey = $this->existingReviewEventsBySyncKeyWithOwnerContext($preparedItems);
+
+            if ($rows->contains(fn (array $item): bool => ! $reviewEventsBySyncKey->has($item['sync_key']))) {
+                // A partial match is not a clean retry; surface the original database error.
+                throw $exception;
+            }
+
+            // Another writer may have inserted between the pre-check and the failed bulk insert.
+            // These fresh reads are a best-effort race re-check, not a single snapshot.
+            // Under repeatable-read isolation they may still see the original snapshot; the
+            // partial-match guard above then surfaces the database error for a client retry.
+            // Keep the original card snapshot; it is the ownership context for this rolled-back write attempt.
+            $this->conflictValidator()->assertMatches(
+                preparedItems: $preparedItems,
+                reviewEventsBySyncKey: $reviewEventsBySyncKey,
+                reviewEventsById: $this->existingReviewEventsByProvidedId($preparedItems),
+                cardsById: $cardsById,
+            );
+
+            // The unique constraint failed a single atomic insert; all items already exist.
+            return ReviewCardBatchResult::withoutCreatedEvents(
+                $this->reviewEventsForPreparedItems($preparedItems, $reviewEventsBySyncKey),
+            );
+        }
+
+        return null;
+    }
+
+    private function rating(string $value): CardReviewRating
+    {
+        if ($value === '') {
+            throw new InvalidArgumentException('Review rating is required.');
+        }
+
+        $rating = CardReviewRating::tryFrom($value);
+
+        if ($rating === null) {
+            throw new InvalidArgumentException('Review rating must be one of: '.implode(', ', CardReviewRating::values()).'.');
+        }
+
+        return $rating;
     }
 
     /**
@@ -164,15 +192,7 @@ class ReviewCardBatchAction
             throw new InvalidArgumentException('Card ID must be a valid ULID.');
         }
 
-        if ($data->rating === '') {
-            throw new InvalidArgumentException('Review rating is required.');
-        }
-
-        $rating = CardReviewRating::tryFrom($data->rating);
-
-        if ($rating === null) {
-            throw new InvalidArgumentException('Review rating must be one of: '.implode(', ', CardReviewRating::values()).'.');
-        }
+        $rating = $this->rating($data->rating);
 
         if ($data->id !== null && ! Str::isUlid($data->id)) {
             throw new InvalidArgumentException('Review event ID must be a valid ULID.');
@@ -500,6 +520,7 @@ class ReviewCardBatchAction
                 }
 
                 // Exact retries never enter this loop, so only newly inserted events are gated.
+                ClozePilotReviewGuard::check($card);
                 if (! $card->isProgressionAvailable()) {
                     throw CardReviewEventConflictException::progressionLocked($card->ownerUserId());
                 }

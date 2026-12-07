@@ -76,4 +76,7 @@ Route::middleware('auth:sanctum')->group(require __DIR__.'/api/learn.php');
 Route::get('journal/avatars/{avatar}', JournalAvatarController::class)
     ->where('avatar', '[a-z0-9-]+')->name('journal.avatar');
 
+Route::middleware(['auth:sanctum', 'throttle:'.StudyCompatibilityTrafficRateLimiter::NETWORK_NAME])
+    ->group(require __DIR__.'/api/study-cloze-pilot.php');
+
 unset($authenticatedRouteRegistrars, $authRoutes, $deckRoutes, $publicMediaAnalyticsRoutes, $studyRouteRegistrars);

@@ -143,7 +143,7 @@ class ClozeOfflineSyncTest extends TestCase
         $this->assertDatabaseCount('cloze_offline_receipts', 0);
     }
 
-    public function test_sync_loads_full_exposure_history_only_once(): void
+    public function test_sync_reads_a_bounded_window_and_checks_for_a_prior_seed(): void
     {
         $fixture = $this->prepared();
         DB::enableQueryLog();
@@ -156,7 +156,7 @@ class ClozeOfflineSyncTest extends TestCase
             DB::flushQueryLog();
         }
         $historyReads = array_filter($queries, fn (array $query): bool => str_starts_with($query['query'], 'select * from "cloze_exposure_events"'));
-        $this->assertCount(1, $historyReads);
+        $this->assertCount(2, $historyReads);
     }
 
     public function test_reconciliation_failure_rolls_back_audit_tombstone_and_receipt(): void

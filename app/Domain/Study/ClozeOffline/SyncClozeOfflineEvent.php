@@ -33,7 +33,7 @@ final class SyncClozeOfflineEvent
         $this->applyInput($attempt, $effective);
         RecordOfflineClozeExposure::handle($attempt, $target, $effective);
         $attempt->saveOrFail();
-        $history = ClozeReconciliationHistory::load($target);
+        $history = ClozeReconciliationHistory::load($target, $lease);
         $invalidated = $this->reconcile->handle($target, $history);
         $attempt->refresh();
         $reason = null;

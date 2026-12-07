@@ -3,6 +3,7 @@
 namespace App\Domain\Study\ClozeOffline;
 
 use App\Domain\Reviews\Models\CardReviewEvent;
+use App\Domain\Study\ClozePilot\ClozePilotAttempt;
 use App\Domain\Study\ClozePilot\ClozePilotCards;
 use App\Domain\Study\ClozePilot\ClozePilotContext;
 use App\Domain\Study\ClozePilot\ClozePilotTarget;
@@ -18,13 +19,16 @@ final class ReconcileClozeExposures
     {
         $attempts = $history->attempts;
         $reviews = $history->reviews;
-        $changed = $this->reclassify($attempts, $reviews, $history->exposures);
+        $classification = $this->reclassify($attempts, $reviews, $history->exposures);
+        $changed = $classification['invalidated'];
         if ($changed === []) {
-            $this->policy->handle($target);
+            if ($classification['evidenceChanged']) {
+                $this->policy->handle($target);
+            }
 
             return [];
         }
-        $this->refreshCaps($target, $attempts, $reviews);
+        $this->refreshCaps($target, $attempts);
         $affected = $attempts->only($changed)->pluck('card_id')->push($target->production_card_id)->unique();
         $cards = ClozePilotCards::forTarget($target, true)->whereIn('id', $affected)->values();
         $cards->load('deck');
@@ -46,11 +50,13 @@ final class ReconcileClozeExposures
     private function reclassify(Collection $attempts, Collection $reviews, ClozeExposureHistory $history): array
     {
         $changed = [];
+        $evidenceChanged = false;
         foreach ($attempts as $attempt) {
             if (! $reviews->has($attempt->id)) {
                 continue;
             }
             $attempt->previous_family_exposed_at = $history->previous($attempt);
+            $evidenceChanged = $evidenceChanged || $attempt->isDirty('previous_family_exposed_at');
             $attempt->saveOrFail();
             if (! $history->primes($attempt)) {
                 continue;
@@ -62,25 +68,24 @@ final class ReconcileClozeExposures
             $changed[] = $attempt->id;
         }
 
-        return $changed;
+        return ['invalidated' => $changed, 'evidenceChanged' => $evidenceChanged];
     }
 
-    private function refreshCaps(ClozePilotTarget $target, Collection $attempts, Collection $reviews): void
+    private function refreshCaps(ClozePilotTarget $target, Collection $attempts): void
     {
         $contexts = ClozePilotContext::query()->where('target_id', $target->id)->whereNull('disabled_at')->get()->keyBy('id');
         $evidence = new ClozePolicyEvidence($target, $contexts);
-        foreach ($attempts as $attempt) {
-            if (! $reviews->has($attempt->id)) {
-                continue;
-            }
-            if ($attempt->practice || $attempt->primed) {
-                continue;
-            }
+        // Only invalidation needs lifetime evidence to reconstruct the cap before the affected window.
+        $canonical = ClozePilotAttempt::query()->where('target_id', $target->id)->where('status', 'graded')
+            ->whereExists(fn ($query) => $query->selectRaw('1')->from('card_review_events')->whereColumn('card_review_events.id', 'cloze_pilot_attempts.id'))
+            ->orderBy('reviewed_at')->orderBy('id')->get();
+        foreach ($canonical as $attempt) {
             $evidence->accept($attempt);
             if ($attempt->card_id === $target->production_card_id) {
                 $state = $evidence->state();
                 $attempt->interval_cap = $state['usableContexts'] >= 2 && ! $state['diverse'] ? ['days' => 7] : null;
                 $attempt->saveOrFail();
+                $attempts->put($attempt->id, $attempt);
             }
         }
     }

@@ -30,6 +30,10 @@ class ClozeLessonScopeAuthorizationTest extends TestCase
         $this->postJson($f['begin'], ['cardId' => $f['production']->id, 'lesson' => true, 'scope' => $scope])->assertOk()->assertJsonPath('attempt.initialLearning', true);
         // Scope authorizes the initial reservation; retries return its original card/lease identity.
         $this->postJson($f['reserve'], ['cardId' => $f['production']->id])->assertOk()->assertExactJson($first);
+        $foreign = ['cohortId' => $this->cohort(User::factory()->create()->id)->id];
+        $this->postJson($f['reserve'], ['cardId' => $f['production']->id, 'scope' => $foreign])->assertOk()->assertExactJson($first);
+        $this->postJson($f['reserve'], ['cardId' => $f['production']->id, 'scope' => null])->assertUnprocessable();
+        $this->postJson($f['begin'], ['cardId' => $f['production']->id, 'lesson' => true, 'scope' => $foreign])->assertOk()->assertJsonPath('attempt.initialLearning', true);
         $this->assertDatabaseCount('cloze_introduction_reservations', 1);
         $this->assertNull($f['production']->fresh()->introduced_at);
     }

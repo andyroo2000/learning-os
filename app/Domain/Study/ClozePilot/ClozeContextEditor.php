@@ -32,6 +32,7 @@ final class ClozeContextEditor
             ...array_intersect_key($context->draft ?? [], array_flip(['source_card_id', 'source_revision']))];
         $bundle = ClozeContextBundle::make($target->user_id, $content);
         $newlyEnabled = $context->disabled_at !== null;
+        ClozeContextEvidenceVersion::update($context, $content);
         $this->archive($context);
         $context->revision++;
         $context->editor_version++;

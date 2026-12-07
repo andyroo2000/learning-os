@@ -30,8 +30,12 @@ final class BeginClozePilotAttempt
         $attempt->card_snapshot = $this->snapshot($card, $context);
         $attempt->state_fingerprint = ClozePilotAttempt::fingerprint($card);
         $attempt->status = 'started';
-        $attempt->exposed_at = now();
+        ClozeExposure::begin($attempt, $target, $card, $context);
         $attempt->saveOrFail();
+        if ($context !== null && $target->production_activated_at === null) {
+            $target->production_activated_at = now();
+            $target->saveOrFail();
+        }
 
         return $attempt;
     }
@@ -51,7 +55,8 @@ final class BeginClozePilotAttempt
             return null;
         }
         // Resuming displays the same frozen context, but is a fresh exposure.
-        $pending->exposed_at = now();
+        $pending->primed = $pending->primed || ClozeExposure::interveningPreview($pending);
+        ClozeExposure::record($pending, $target);
         $pending->saveOrFail();
 
         return $pending;

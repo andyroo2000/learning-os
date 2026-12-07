@@ -540,7 +540,7 @@ class ReviewCardBatchAction
                     ),
                 );
 
-                $this->applyLockedCardStudyReview($card, $reviewEvent->rating, $reviewEvent->reviewed_at);
+                $this->applyLockedCardStudyReview($card, $reviewEvent->rating, $reviewEvent->reviewed_at, $reviewEvent->id);
 
                 if ($progressionOwnerIds->contains($card->ownerUserId())
                     && AdvanceCardProgressionAfterReviewAction::supports($card)
@@ -682,6 +682,7 @@ class ReviewCardBatchAction
             card: $card,
             rating: $reviewEvent->rating,
             reviewedAt: $reviewEvent->reviewed_at,
+            reviewEventId: $reviewEvent->id,
         );
     }
 }

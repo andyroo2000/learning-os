@@ -12,7 +12,7 @@ final class ClozeContextActions
     {
         $context = $this->editor->find($target, $id, (int) $data['expectedVersion'], in_array($data['action'], ['save', 'copy'], true));
 
-        return match ($data['action']) {
+        $result = match ($data['action']) {
             'save' => $this->editor->save($context, $data['content']),
             'publish' => $this->editor->publish($target, $context),
             'disable' => $this->editor->disable($context),
@@ -21,6 +21,11 @@ final class ClozeContextActions
             'copy' => $this->copy($target, $context, $data),
             'preview' => $this->preview($target, $context, strtolower($data['previewId'])),
         };
+        if (in_array($data['action'], ['publish', 'disable', 'remove', 'enable'], true)) {
+            app(RefreshClozePolicy::class)->handle($target);
+        }
+
+        return $result;
     }
 
     private function copy(ClozePilotTarget $target, ClozePilotContext $context, array $data): ClozePilotContext
@@ -77,7 +82,7 @@ final class ClozeContextActions
         $attempt->card_snapshot = ['draft' => $context->draft, 'bundle' => $context->bundle, 'editorVersion' => $context->editor_version];
         $attempt->state_fingerprint = ClozePilotAttempt::fingerprint($card);
         $attempt->status = 'preview';
-        $attempt->exposed_at = now();
+        ClozeExposure::record($attempt, $target);
         $attempt->saveOrFail();
 
         return $context;

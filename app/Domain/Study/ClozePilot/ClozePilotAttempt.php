@@ -17,6 +17,9 @@ class ClozePilotAttempt extends Model
         return [
             'card_snapshot' => 'array', 'exposed_at' => 'datetime',
             'revealed_at' => 'datetime', 'reviewed_at' => 'datetime',
+            'previous_family_exposed_at' => 'datetime', 'primed' => 'boolean', 'practice' => 'boolean',
+            'same_day_relearning' => 'boolean', 'evidence_version' => 'integer', 'interval_cap' => 'array',
+            'shown_at' => 'datetime', 'separation_until' => 'datetime',
         ];
     }
 

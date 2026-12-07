@@ -7,6 +7,7 @@ use App\Domain\Flashcards\Models\Card;
 use App\Domain\Flashcards\Support\FsrsReviewScheduler;
 use App\Domain\Flashcards\Sync\CardSyncPayload;
 use App\Domain\Reviews\Enums\CardReviewRating;
+use App\Domain\Study\ClozePilot\ClozeIntervalCap;
 use App\Domain\Sync\Data\RecordSyncFeedEntryData;
 use App\Domain\Sync\Enums\SyncFeedOperation;
 use Illuminate\Support\Carbon;
@@ -19,7 +20,7 @@ use LogicException;
  */
 trait AppliesLockedCardStudyReview
 {
-    private function applyLockedCardStudyReview(Card $card, CardReviewRating $rating, Carbon $reviewedAt): bool
+    private function applyLockedCardStudyReview(Card $card, CardReviewRating $rating, Carbon $reviewedAt, ?string $reviewEventId = null): bool
     {
         $this->assertLockedCardStudyReviewTransaction($card);
 
@@ -29,12 +30,7 @@ trait AppliesLockedCardStudyReview
             $card->introduced_at = $reviewedAt;
         }
 
-        $schedule = FsrsReviewScheduler::review(
-            schedulerState: $card->scheduler_state,
-            studyStatus: $currentStatus,
-            rating: $rating,
-            reviewedAt: $reviewedAt,
-        );
+        $schedule = $this->scheduleLockedReview($card, $rating, $reviewedAt, $reviewEventId);
 
         $card->study_status = $schedule['studyStatus'];
         $card->new_queue_position = null;
@@ -72,16 +68,23 @@ trait AppliesLockedCardStudyReview
     }
 
     /** @return array<string, mixed>|null */
-    private function schedulerStateAfterLockedCardStudyReview(Card $card, CardReviewRating $rating, Carbon $reviewedAt): ?array
+    private function schedulerStateAfterLockedCardStudyReview(Card $card, CardReviewRating $rating, Carbon $reviewedAt, ?string $reviewEventId = null): ?array
     {
         $this->assertLockedCardStudyReviewTransaction($card);
 
-        return FsrsReviewScheduler::review(
+        return $this->scheduleLockedReview($card, $rating, $reviewedAt, $reviewEventId)['schedulerState'];
+    }
+
+    private function scheduleLockedReview(Card $card, CardReviewRating $rating, Carbon $reviewedAt, ?string $reviewEventId = null): array
+    {
+        $schedule = FsrsReviewScheduler::review(
             schedulerState: $card->scheduler_state,
             studyStatus: $card->study_status ?? CardStudyStatus::New,
             rating: $rating,
             reviewedAt: $reviewedAt,
-        )['schedulerState'];
+        );
+
+        return app(ClozeIntervalCap::class)->apply($card, $schedule, $reviewedAt, $reviewEventId);
     }
 
     private function assertLockedCardStudyReviewTransaction(Card $card): void

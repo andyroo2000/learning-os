@@ -11,6 +11,10 @@ class ClozePilotContext extends Model
 
     protected function casts(): array
     {
-        return ['bundle' => 'array', 'disabled_at' => 'datetime'];
+        return [
+            'bundle' => 'array', 'disabled_at' => 'datetime', 'removed_at' => 'datetime',
+            'draft' => 'array', 'published_content' => 'array',
+            'revision' => 'integer', 'editor_version' => 'integer',
+        ];
     }
 }

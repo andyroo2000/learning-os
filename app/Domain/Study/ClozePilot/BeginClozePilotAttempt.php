@@ -26,6 +26,7 @@ final class BeginClozePilotAttempt
         $attempt->target_id = $target->id;
         $attempt->card_id = $card->id;
         $attempt->context_id = $context?->id;
+        $attempt->context_revision = $context?->revision;
         $attempt->card_snapshot = $this->snapshot($card, $context);
         $attempt->state_fingerprint = ClozePilotAttempt::fingerprint($card);
         $attempt->status = 'started';
@@ -38,7 +39,7 @@ final class BeginClozePilotAttempt
     private function resume(ClozePilotTarget $target, Collection $cards): ?ClozePilotAttempt
     {
         $pending = ClozePilotAttempt::query()->where('target_id', $target->id)
-            ->whereIn('status', ['started', 'revealed'])->first();
+            ->whereIn('status', ['started', 'revealed'])->orderBy('id')->first();
         if ($pending === null) {
             return null;
         }

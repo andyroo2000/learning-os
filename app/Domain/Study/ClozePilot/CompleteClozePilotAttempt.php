@@ -69,7 +69,9 @@ final class CompleteClozePilotAttempt
         }
         $context = ClozePilotContext::query()->findOrFail($attempt->context_id);
         $context->disabled_at = now();
+        $context->editor_version++;
         $context->saveOrFail();
+        ClozeContextEditor::invalidatePending($context);
         $attempt->status = 'reported';
         $attempt->exposed_at = now();
         $attempt->saveOrFail();

@@ -26,11 +26,17 @@ return new class extends Migration
             $table->boolean('practice')->default(false);
             $table->boolean('same_day_relearning')->default(false);
             $table->json('interval_cap')->nullable();
+            $table->index(['target_id', 'exposed_at'], 'cloze_attempt_target_exposure');
+            $table->index(['target_id', 'status', 'reviewed_at'], 'cloze_attempt_target_evidence');
         });
     }
 
     public function down(): void
     {
+        Schema::table('cloze_pilot_attempts', function (Blueprint $table): void {
+            $table->dropIndex('cloze_attempt_target_exposure');
+            $table->dropIndex('cloze_attempt_target_evidence');
+        });
         Schema::table('cloze_pilot_attempts', fn (Blueprint $table) => $table->dropColumn([
             'evidence_version', 'study_day', 'study_time_zone', 'previous_family_exposed_at', 'shown_at', 'separation_until',
             'primed', 'practice', 'same_day_relearning', 'interval_cap',

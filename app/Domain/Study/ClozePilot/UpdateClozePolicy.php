@@ -8,6 +8,10 @@ final class UpdateClozePolicy
 {
     public function handle(ClozePilotTarget $target, array $data): void
     {
+        $merged = [...ClozePolicySettings::forTarget($target), ...$data['settings']];
+        if ($target->policy_version > (int) $data['expectedVersion'] && $merged == ClozePolicySettings::forTarget($target)) {
+            return;
+        }
         if ($target->policy_version !== (int) $data['expectedVersion']) {
             throw new ClozePilotConflict('policy_changed', 'The learning settings changed. Reload before saving.');
         }

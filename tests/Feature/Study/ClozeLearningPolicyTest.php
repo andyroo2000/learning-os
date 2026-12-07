@@ -19,6 +19,8 @@ class ClozeLearningPolicyTest extends TestCase
         $this->putJson($url, ['expectedVersion' => 0, 'settings' => ['roles' => [$card->id => 'audio']]])->assertUnprocessable();
         $this->putJson($url, ['expectedVersion' => 0, 'settings' => ['roles' => [$sibling->id => 'audio']]])
             ->assertOk()->assertJsonPath('target.policyVersion', 1)->assertJsonPath('target.policy.replaceAudio', false);
+        $this->putJson($url, ['expectedVersion' => 0, 'settings' => ['roles' => [$sibling->id => 'audio']]])
+            ->assertOk()->assertJsonPath('target.policyVersion', 1);
         $this->putJson($url, ['expectedVersion' => 0, 'settings' => ['enabled' => false]])->assertConflict();
         $this->assertNull(ClozePilotEligibility::availableAt($sibling->fresh(), $target->fresh()));
         $this->putJson($url, ['expectedVersion' => 1, 'settings' => ['path' => 'keep_both']])->assertOk();

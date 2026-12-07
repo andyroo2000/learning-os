@@ -30,6 +30,7 @@ final class GradeClozeAttempt
         $attempt->saveOrFail();
         if ($attempt->card_id === $target->production_card_id) {
             $this->policy->handle($target, $attempt);
+            ClozeIntervalCap::prepare($target, $attempt);
         }
         $this->review->handle(ReviewCardData::fromInput(
             cardId: $attempt->card_id, rating: $grade, reviewedAt: $attempt->reviewed_at, id: $attempt->id,

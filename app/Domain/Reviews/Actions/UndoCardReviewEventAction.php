@@ -60,7 +60,7 @@ class UndoCardReviewEventAction
             );
 
             $reviewEvent->delete();
-            $target = ClozePilotTarget::query()->find($card->cloze_pilot_target_id);
+            $target = $card->cloze_pilot_target_id === null ? null : ClozePilotTarget::query()->find($card->cloze_pilot_target_id);
             if ($target !== null) {
                 app(RefreshClozePolicy::class)->handle($target);
             }
@@ -82,6 +82,8 @@ class UndoCardReviewEventAction
 
     private function lockCard(CardReviewEvent $event): Card
     {
+        // Read only to resolve the owner: mutation must re-read after the owner lock,
+        // preserving the same owner-before-card ordering as cloze grading.
         $owner = Card::query()->with('deck')->find($event->card_id);
         if ($owner?->deck !== null) {
             app(NewCardQueuePosition::class)->lockOwner($owner->ownerUserId());

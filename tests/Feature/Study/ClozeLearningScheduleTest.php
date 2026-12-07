@@ -39,6 +39,21 @@ class ClozeLearningScheduleTest extends TestCase
         $this->assertCardSyncPayloadRecorded($card->load('deck'), SyncFeedOperation::Update, $checkpoint);
     }
 
+    public function test_retried_grade_preserves_original_cap_after_readiness_changes(): void
+    {
+        ['target' => $target, 'production' => $card] = $this->pilot();
+        $attempt = $this->beginPilot($target->id);
+        $this->actOnPilot($target->id, $attempt['id'], 'reveal')->assertOk();
+        $this->actOnPilot($target->id, $attempt['id'], 'easy')->assertOk();
+        $schedule = $card->fresh()->scheduler_state;
+        $target->policy_state = ['usableContexts' => 3, 'diverse' => true];
+        $target->saveOrFail();
+        $this->actOnPilot($target->id, $attempt['id'], 'easy')->assertOk();
+        $this->assertSame($schedule, $card->fresh()->scheduler_state);
+        $this->assertSame($schedule, CardReviewEvent::findOrFail($attempt['id'])->scheduler_state_after);
+        $this->assertDatabaseCount('card_review_events', 1);
+    }
+
     public function test_second_context_on_a_later_day_lifts_cap_and_undo_removes_that_evidence(): void
     {
         ['target' => $target, 'production' => $card, 'recognition' => $sibling] = $this->pilot();

@@ -29,7 +29,9 @@ class ClozeLearningEvidenceTest extends TestCase
         $this->assertFalse($evidence->state()['productionReady']);
         $evidence->accept($this->attempt($card->id, $ids[0], '2026-12-08', 'hard'));
         $this->assertTrue($evidence->state()['meaningRetirementEarned']);
-        $evidence->accept($this->attempt($card->id, $ids[1], '2026-12-09', 'again'));
+        $obsoleteFailure = $this->attempt($card->id, $ids[1], '2026-12-09', 'again');
+        $obsoleteFailure->evidence_version = 0;
+        $evidence->accept($obsoleteFailure);
         $this->assertFalse($evidence->state()['diverse']);
         $this->assertFalse($evidence->state()['productionReady']);
         $this->assertTrue($evidence->state()['meaningRetirementEarned']);

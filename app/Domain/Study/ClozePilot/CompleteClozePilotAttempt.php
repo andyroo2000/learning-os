@@ -16,6 +16,7 @@ final class CompleteClozePilotAttempt
         $cards = ClozePilotCards::forTarget($target, true)->keyBy('id');
         $attempt = ClozePilotAttempt::query()->where('target_id', $target->id)
             ->whereKey(CanonicalUlid::normalize($attemptId))->firstOrFail();
+        $this->assertOnlineAttempt($attempt);
         if ($this->isRetry($attempt, $action)) {
             return $attempt;
         }
@@ -35,6 +36,13 @@ final class CompleteClozePilotAttempt
         };
 
         return $attempt;
+    }
+
+    private function assertOnlineAttempt(ClozePilotAttempt $attempt): void
+    {
+        if ($attempt->offline_lease_id !== null) {
+            throw new ClozePilotConflict('offline_attempt', 'Complete this prepared attempt through offline sync.');
+        }
     }
 
     private function isRetry(ClozePilotAttempt $attempt, string $action): bool

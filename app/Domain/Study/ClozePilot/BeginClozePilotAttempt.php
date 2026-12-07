@@ -42,7 +42,7 @@ final class BeginClozePilotAttempt
     private function resume(ClozePilotTarget $target, Collection $cards): ?ClozePilotAttempt
     {
         $pending = ClozePilotAttempt::query()->where('target_id', $target->id)
-            ->whereIn('status', ['started', 'revealed'])->where('practice', false)->orderBy('id')->first();
+            ->whereNull('offline_lease_id')->whereIn('status', ['started', 'revealed'])->where('practice', false)->orderBy('id')->first();
         if ($pending === null) {
             return null;
         }

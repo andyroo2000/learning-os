@@ -29,7 +29,7 @@ final class ClozePilotRotation
         $remaining = array_values(array_intersect($target->remaining_context_ids ?? [], $contexts->keys()->all()));
         if ($remaining === []) {
             $target->cycle++;
-            $remaining = $this->cycle($target, $contexts->keys()->all());
+            $remaining = ClozeContextCycle::ordered($target->id, $target->cycle, $contexts->keys()->all(), $target->last_context_id);
         }
         $id = array_shift($remaining);
         $target->remaining_context_ids = $remaining;
@@ -51,18 +51,5 @@ final class ClozePilotRotation
                 $query->selectRaw('1')->from('card_review_events')
                     ->whereColumn('card_review_events.id', 'cloze_pilot_attempts.id');
             })->orderByDesc('reviewed_at')->orderByDesc('id')->value('context_id');
-    }
-
-    private function cycle(ClozePilotTarget $target, array $ids): array
-    {
-        usort($ids, fn (string $a, string $b): int => strcmp(
-            hash('sha256', "$target->id:$target->cycle:$a"),
-            hash('sha256', "$target->id:$target->cycle:$b"),
-        ));
-        if (count($ids) > 1 && $ids[0] === $target->last_context_id) {
-            [$ids[0], $ids[1]] = [$ids[1], $ids[0]];
-        }
-
-        return $ids;
     }
 }

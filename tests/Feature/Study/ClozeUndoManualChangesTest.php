@@ -68,6 +68,26 @@ class ClozeUndoManualChangesTest extends TestCase
         $this->assertNull($card->fresh()->new_queue_position);
     }
 
+    public function test_first_lesson_manual_due_survives_with_fresh_memory_state(): void
+    {
+        ['target' => $target, 'production' => $card] = $this->pilot();
+        $card->forceFill(['study_status' => CardStudyStatus::New, 'scheduler_state' => null,
+            'introduced_at' => null, 'due_at' => null, 'new_queue_position' => 20])->saveOrFail();
+        $attempt = $this->postJson('/api/study/cloze-pilot/'.$target->id.'/begin',
+            ['cardId' => $card->id, 'lesson' => true])->assertOk()->json('attempt');
+        $this->actOnPilot($target->id, $attempt['id'], 'reveal')->assertOk();
+        $this->actOnPilot($target->id, $attempt['id'], 'good')->assertOk();
+        $due = now()->addDays(20)->startOfSecond();
+        app(PerformCardStudyAction::class)->handle($card->fresh(), 'set_due', 'custom_date', $due->toJSON());
+        $this->deleteJson('/api/card-review-events/'.$attempt['id'])->assertOk();
+        $state = $card->fresh()->scheduler_state;
+        $this->assertTrue($card->fresh()->due_at->equalTo($due));
+        $this->assertSame($due->toJSON(), $state['due']);
+        $this->assertSame(0, $state['reps']);
+        $this->assertSame(0.1, $state['stability']);
+        $this->assertNull($state['last_review']);
+    }
+
     private function graded(): array
     {
         ['target' => $target, 'production' => $card] = $this->pilot();

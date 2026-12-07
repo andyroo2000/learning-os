@@ -2,7 +2,9 @@
 
 namespace App\Domain\Study\ClozePilot;
 
+use App\Domain\Flashcards\Enums\CardStudyStatus;
 use App\Domain\Flashcards\Models\Card;
+use App\Domain\Flashcards\Support\CardSchedulerState;
 use App\Domain\Reviews\Models\CardReviewEvent;
 use App\Domain\Reviews\Support\CardReviewStateSnapshot;
 use App\Domain\Study\ClozeOffline\ClozeScheduleTransition;
@@ -22,21 +24,19 @@ final class ClozeUndoState
             $patch['new_queue_position'] = $current['new_queue_position'];
         }
         if (isset($patch['scheduler_state']) && is_array($patch['scheduler_state'])) {
-            $patch['scheduler_state'] = self::scheduler($before['scheduler_state'] ?? null, $expected['scheduler_state'], $current['scheduler_state']);
+            $baseline = $before['scheduler_state'] ?? CardSchedulerState::fresh(CardStudyStatus::from($before['study_status']), null, $event->reviewed_at);
+            $patch['scheduler_state'] = self::scheduler($baseline, $expected['scheduler_state'], $current['scheduler_state']);
         }
 
         return [...$before, ...$patch];
     }
 
-    private static function scheduler(?array $before, array $expected, array $current): ?array
+    private static function scheduler(array $before, array $expected, array $current): array
     {
         // A manual reset replaces memory state; a due-only edit must not retain the
         // stability/repetition contribution of the grade that is being undone.
-        if (($current['reps'] ?? null) !== ($expected['reps'] ?? null)) {
+        if (($current['reps'] ?? null) === 0 && ($current['last_review'] ?? null) === null) {
             return $current;
-        }
-        if ($before === null) {
-            return null;
         }
         $changes = array_filter($current,
             fn ($value, string $key): bool => ! ClozeScheduleValue::same($value, $expected[$key] ?? null), ARRAY_FILTER_USE_BOTH);

@@ -11,7 +11,7 @@ final class ListStudyPilesAction
 {
     public function __construct(private readonly StudyPileCounts $counts) {}
 
-    public function handle(int $userId, int $cursor = 0, int $limit = 50): array
+    public function handle(int $userId, int $cursor = 0, int $limit = 50, bool $rotating = false): array
     {
         Validator::make(compact('cursor', 'limit'), [
             'cursor' => ['integer', 'min:0'],
@@ -21,7 +21,7 @@ final class ListStudyPilesAction
         $total = (clone $query)->count();
         $piles = $query->with('chapters')->orderBy('position')->orderBy('id')->skip($cursor)->take($limit)->get();
         $next = $cursor + $piles->count();
-        $counts = $this->counts->forUser($userId);
+        $counts = $this->counts->forUser($userId, $rotating);
 
         return [
             'piles' => $piles->map(fn ($pile) => $this->counts->decorate(StudyPilePayload::withChapters($pile), $counts))->all(),

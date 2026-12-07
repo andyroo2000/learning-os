@@ -10,13 +10,14 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Study\ListStudyPilesRequest;
 use App\Http\Requests\Study\SaveStudyPileRequest;
 use App\Http\Support\AuthenticatedUser;
+use App\Http\Support\ClozeQueueRequest;
 use Illuminate\Http\JsonResponse;
 
 class StudyPileController extends Controller
 {
     public function index(ListStudyPilesRequest $request, ListStudyPilesAction $list): JsonResponse
     {
-        return response()->json($list->handle(AuthenticatedUser::id($request), $request->cursor(), $request->limit()));
+        return response()->json($list->handle(AuthenticatedUser::id($request), $request->cursor(), $request->limit(), ClozeQueueRequest::supported($request)));
     }
 
     public function save(SaveStudyPileRequest $request, string $pileId, SaveStudyPileAction $save): JsonResponse

@@ -7,6 +7,7 @@ use App\Domain\Flashcards\Models\Card;
 use App\Domain\Flashcards\Support\FsrsReviewScheduler;
 use App\Domain\Flashcards\Sync\CardSyncPayload;
 use App\Domain\Reviews\Enums\CardReviewRating;
+use App\Domain\Study\ClozePilot\ClozeIntervalCap;
 use App\Domain\Sync\Data\RecordSyncFeedEntryData;
 use App\Domain\Sync\Enums\SyncFeedOperation;
 use Illuminate\Support\Carbon;
@@ -29,12 +30,7 @@ trait AppliesLockedCardStudyReview
             $card->introduced_at = $reviewedAt;
         }
 
-        $schedule = FsrsReviewScheduler::review(
-            schedulerState: $card->scheduler_state,
-            studyStatus: $currentStatus,
-            rating: $rating,
-            reviewedAt: $reviewedAt,
-        );
+        $schedule = $this->scheduleLockedReview($card, $rating, $reviewedAt);
 
         $card->study_status = $schedule['studyStatus'];
         $card->new_queue_position = null;
@@ -76,12 +72,19 @@ trait AppliesLockedCardStudyReview
     {
         $this->assertLockedCardStudyReviewTransaction($card);
 
-        return FsrsReviewScheduler::review(
+        return $this->scheduleLockedReview($card, $rating, $reviewedAt)['schedulerState'];
+    }
+
+    private function scheduleLockedReview(Card $card, CardReviewRating $rating, Carbon $reviewedAt): array
+    {
+        $schedule = FsrsReviewScheduler::review(
             schedulerState: $card->scheduler_state,
             studyStatus: $card->study_status ?? CardStudyStatus::New,
             rating: $rating,
             reviewedAt: $reviewedAt,
-        )['schedulerState'];
+        );
+
+        return app(ClozeIntervalCap::class)->apply($card, $schedule, $reviewedAt);
     }
 
     private function assertLockedCardStudyReviewTransaction(Card $card): void

@@ -46,6 +46,7 @@ final class ClozePilotRotation
         }
 
         return ClozePilotAttempt::query()->where('target_id', $target->id)->where('card_id', $card->id)
+            ->where('reviewed_at', '>=', now()->setTimezone($target->time_zone)->startOfDay()->utc())
             ->where('status', 'graded')->whereExists(function ($query): void {
                 $query->selectRaw('1')->from('card_review_events')
                     ->whereColumn('card_review_events.id', 'cloze_pilot_attempts.id');

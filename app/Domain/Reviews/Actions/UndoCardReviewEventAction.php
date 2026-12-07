@@ -3,12 +3,15 @@
 namespace App\Domain\Reviews\Actions;
 
 use App\Domain\Flashcards\Models\Card;
+use App\Domain\Flashcards\Support\NewCardQueuePosition;
 use App\Domain\Flashcards\Sync\CardSyncPayload;
 use App\Domain\Reviews\Exceptions\UndoCardReviewEventException;
 use App\Domain\Reviews\Models\CardReviewEvent;
 use App\Domain\Reviews\Support\CardReviewChronology;
 use App\Domain\Reviews\Support\CardReviewStateRestorer;
 use App\Domain\Reviews\Sync\CardReviewEventSyncPayload;
+use App\Domain\Study\ClozePilot\ClozePilotTarget;
+use App\Domain\Study\ClozePilot\RefreshClozePolicy;
 use App\Domain\Sync\Actions\RecordSyncFeedEntryAction;
 use App\Domain\Sync\Data\RecordSyncFeedEntryData;
 use App\Domain\Sync\Enums\SyncFeedOperation;
@@ -57,6 +60,10 @@ class UndoCardReviewEventAction
             );
 
             $reviewEvent->delete();
+            $target = ClozePilotTarget::query()->find($card->cloze_pilot_target_id);
+            if ($target !== null) {
+                app(RefreshClozePolicy::class)->handle($target);
+            }
 
             $this->recordSyncFeedEntry->handle(
                 RecordSyncFeedEntryData::fromInput(
@@ -75,6 +82,10 @@ class UndoCardReviewEventAction
 
     private function lockCard(CardReviewEvent $event): Card
     {
+        $owner = Card::query()->with('deck')->find($event->card_id);
+        if ($owner?->deck !== null) {
+            app(NewCardQueuePosition::class)->lockOwner($owner->ownerUserId());
+        }
         $card = Card::query()->whereKey($event->card_id)->lockForUpdate()->first();
         if ($card === null) {
             throw UndoCardReviewEventException::cardUnavailable();

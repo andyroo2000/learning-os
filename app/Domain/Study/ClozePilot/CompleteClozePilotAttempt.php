@@ -2,14 +2,14 @@
 
 namespace App\Domain\Study\ClozePilot;
 
-use App\Domain\Reviews\Actions\ReviewCardAction;
-use App\Domain\Reviews\Data\ReviewCardData;
 use App\Domain\Reviews\Models\CardReviewEvent;
 use App\Support\Identifiers\CanonicalUlid;
 use Illuminate\Support\Str;
 
 final class CompleteClozePilotAttempt
 {
+    public function __construct(private readonly GradeClozeAttempt $grade) {}
+
     public function handle(ClozePilotTarget $target, string $attemptId, string $action): ClozePilotAttempt
     {
         abort_unless(Str::isUlid(trim($attemptId)), 404);
@@ -28,10 +28,10 @@ final class CompleteClozePilotAttempt
         }
 
         match ($action) {
-            'reveal' => $this->reveal($attempt),
-            'report' => $this->report($attempt),
+            'reveal' => $this->reveal($attempt, $target),
+            'report' => $this->report($attempt, $target),
             'bury' => $this->bury($attempt, $target),
-            default => $this->grade($attempt, $action),
+            default => $this->grade->handle($attempt, $target, $action),
         };
 
         return $attempt;
@@ -39,30 +39,38 @@ final class CompleteClozePilotAttempt
 
     private function isRetry(ClozePilotAttempt $attempt, string $action): bool
     {
-        if ($attempt->status === 'graded') {
-            if ($attempt->grade !== $action || ! CardReviewEvent::query()->whereKey($attempt->id)->exists()) {
-                throw new ClozePilotConflict('closed_attempt', 'This attempt was graded or undone. Start again.');
-            }
-
+        if ($attempt->status === 'practice' && $attempt->grade === $action) {
             return true;
+        }
+        if ($attempt->status === 'graded') {
+            return $this->gradedRetry($attempt, $action);
         }
 
         return ($action === 'report' && $attempt->status === 'reported')
             || ($action === 'bury' && $attempt->status === 'buried');
     }
 
-    private function reveal(ClozePilotAttempt $attempt): void
+    private function gradedRetry(ClozePilotAttempt $attempt, string $action): bool
+    {
+        if ($attempt->grade !== $action || ! CardReviewEvent::query()->whereKey($attempt->id)->exists()) {
+            throw new ClozePilotConflict('closed_attempt', 'This attempt was graded or undone. Start again.');
+        }
+
+        return true;
+    }
+
+    private function reveal(ClozePilotAttempt $attempt, ClozePilotTarget $target): void
     {
         if ($attempt->status === 'revealed') {
             return;
         }
         $attempt->status = 'revealed';
         $attempt->revealed_at ??= now();
-        $attempt->exposed_at = now();
+        ClozeExposure::record($attempt, $target);
         $attempt->saveOrFail();
     }
 
-    private function report(ClozePilotAttempt $attempt): void
+    private function report(ClozePilotAttempt $attempt, ClozePilotTarget $target): void
     {
         if ($attempt->context_id === null) {
             throw new ClozePilotConflict('no_context', 'This attempt has no cloze context to report.');
@@ -73,32 +81,15 @@ final class CompleteClozePilotAttempt
         $context->saveOrFail();
         ClozeContextEditor::invalidatePending($context);
         $attempt->status = 'reported';
-        $attempt->exposed_at = now();
+        ClozeExposure::record($attempt, $target);
         $attempt->saveOrFail();
+        app(RefreshClozePolicy::class)->handle($target);
     }
 
     private function bury(ClozePilotAttempt $attempt, ClozePilotTarget $target): void
     {
         $attempt->status = 'buried';
         $attempt->buried_until = now()->setTimezone($target->time_zone)->addDay()->startOfDay()->utc();
-        $attempt->saveOrFail();
-    }
-
-    private function grade(ClozePilotAttempt $attempt, string $grade): void
-    {
-        if ($attempt->status !== 'revealed' || ! in_array($grade, ['again', 'hard', 'good', 'easy'], true)) {
-            throw new ClozePilotConflict('reveal_required', 'Reveal the answer before grading.');
-        }
-        $attempt->grade = $grade;
-        $attempt->reviewed_at = now();
-        $attempt->exposed_at = $attempt->reviewed_at;
-        $attempt->status = 'grading';
-        $attempt->saveOrFail();
-        app(ReviewCardAction::class)->handle(ReviewCardData::fromInput(
-            cardId: $attempt->card_id, rating: $grade,
-            reviewedAt: $attempt->reviewed_at, id: $attempt->id,
-        ));
-        $attempt->status = 'graded';
         $attempt->saveOrFail();
     }
 }

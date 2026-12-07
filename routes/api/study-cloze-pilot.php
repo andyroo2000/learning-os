@@ -6,6 +6,7 @@ use App\Domain\Study\Support\StudyCompatibilityTrafficRateLimiter;
 use App\Http\Controllers\Api\Study\ClozeContextController;
 use App\Http\Controllers\Api\Study\ClozeContextGenerationController;
 use App\Http\Controllers\Api\Study\ClozePilotController;
+use App\Http\Controllers\Api\Study\ClozePolicyController;
 use Illuminate\Support\Facades\Route;
 
 return static function (): void {
@@ -13,6 +14,8 @@ return static function (): void {
         ->middleware('throttle:'.ClozeContextGenerationRateLimiter::NAME);
     Route::get('/study/cloze-pilot/{targetId}/contexts/{contextId}/generations/{generationId}', [ClozeContextGenerationController::class, 'show'])
         ->middleware('throttle:'.StudyCompatibilityTrafficRateLimiter::READ_NAME);
+    Route::put('/study/cloze-pilot/{targetId}/policy', [ClozePolicyController::class, 'update'])
+        ->middleware('throttle:'.CardReviewEventCreateRateLimiter::NAME);
     Route::get('/study/cloze-pilot/{targetId}/contexts', [ClozeContextController::class, 'index'])
         ->middleware('throttle:'.StudyCompatibilityTrafficRateLimiter::READ_NAME);
     Route::put('/study/cloze-pilot/{targetId}/contexts/{contextId}', [ClozeContextController::class, 'update'])

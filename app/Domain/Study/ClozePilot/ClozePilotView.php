@@ -27,10 +27,14 @@ final class ClozePilotView
         return [
             'id' => $target->id, 'label' => $target->label, 'sense' => $target->sense,
             'timeZone' => $target->time_zone,
+            'policy' => ClozePolicySettings::forTarget($target), 'policyVersion' => $target->policy_version,
+            'evidence' => $target->policy_state ?? [],
             'cards' => $cards->map(fn (Card $card): array => [
                 'id' => $card->id,
                 'kind' => $card->id === $target->production_card_id ? 'production' : 'recognition',
                 'dueAt' => $card->due_at?->toJSON(),
+                'role' => ClozePolicySettings::role($target, $card->id),
+                'policyReason' => ClozePolicyEligibility::reason($card, $target, $snapshot),
                 'availableAt' => ClozePilotEligibility::availableAt($card, $target, $snapshot)?->toJSON(),
             ])->values()->all(),
         ];
@@ -45,6 +49,7 @@ final class ClozePilotView
         return [
             'id' => $attempt->id, 'contextId' => $attempt->context_id,
             'status' => $attempt->status, 'card' => $attempt->card_snapshot,
+            'primed' => $attempt->primed, 'practice' => $attempt->practice,
         ];
     }
 }

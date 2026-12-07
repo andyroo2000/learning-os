@@ -11,6 +11,7 @@ class ClozePilotTarget extends Model
 
     protected function casts(): array
     {
-        return ['remaining_context_ids' => 'array', 'cycle' => 'integer', 'user_id' => 'integer'];
+        return ['remaining_context_ids' => 'array', 'cycle' => 'integer', 'user_id' => 'integer',
+            'policy_settings' => 'array', 'policy_state' => 'array', 'policy_version' => 'integer', 'production_activated_at' => 'datetime'];
     }
 }

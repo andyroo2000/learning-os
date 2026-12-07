@@ -14,14 +14,26 @@ final class ClozePilotEligibility
             return null;
         }
         $snapshot ??= ClozePilotAvailabilitySnapshot::load([$target->id]);
+        if (ClozePolicyEligibility::reason($card, $target, $snapshot) !== null) {
+            return null;
+        }
         if ($card->id === $target->production_card_id && ! $snapshot->hasContext($target->id)) {
             return null;
         }
 
+        return self::delayedDue($card, $target, $snapshot);
+    }
+
+    private static function delayedDue(Card $card, ClozePilotTarget $target, ClozePilotAvailabilitySnapshot $snapshot): Carbon
+    {
         $due = $card->due_at?->copy() ?? Carbon::createFromTimestampUTC(0);
         $burial = $snapshot->burial($target->id, $card->id);
         if ($burial !== null) {
             $due = $due->max(Carbon::parse($burial, 'UTC'));
+        }
+        $separation = $snapshot->separationUntil($target->id, $card->id);
+        if ($separation !== null) {
+            $due = $due->max(Carbon::parse($separation, 'UTC'));
         }
         $exposure = $snapshot->siblingExposure($target->id, $card->id);
         if ($exposure === null) {
@@ -29,7 +41,7 @@ final class ClozePilotEligibility
         }
 
         $exposedAt = Carbon::parse($exposure, 'UTC');
-        $elapsed = $exposedAt->copy()->addHours(24);
+        $elapsed = $exposedAt->copy()->addHours(ClozePolicySettings::forTarget($target)['separationHours']);
         $nextDay = $exposedAt->copy()->setTimezone($target->time_zone)->addDay()->startOfDay()->utc();
 
         return $due->max($elapsed)->max($nextDay);

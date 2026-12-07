@@ -3,6 +3,7 @@
 namespace Tests\Feature\Study;
 
 use App\Domain\Flashcards\Enums\CardSourceKind;
+use App\Domain\Flashcards\Enums\CardStudyStatus;
 use App\Domain\Study\Actions\SaveStudyPileAction;
 use App\Domain\Study\ClozeIntroduction\ClozeLessonScopeInput;
 use App\Domain\Study\Models\CardIntroductionCohort;
@@ -88,6 +89,18 @@ class ClozeLessonScopeAuthorizationTest extends TestCase
         $this->assertSame([], ClozeLessonScopeInput::validate([]));
         $this->expectException(ValidationException::class);
         ClozeLessonScopeInput::validate(null);
+    }
+
+    public function test_mature_lesson_keeps_its_error_reason_and_regular_reviews_ignore_scope(): void
+    {
+        $f = $this->prepared();
+        $f['production']->forceFill(['study_status' => CardStudyStatus::Review, 'introduced_at' => now()->subDay(),
+            'due_at' => now(), 'new_queue_position' => null])->saveOrFail();
+        $this->postJson($f['begin'], ['cardId' => $f['production']->id, 'lesson' => true])
+            ->assertConflict()->assertJsonPath('reason', 'lesson_requires_new_card');
+        $foreign = ['cohortId' => $this->cohort(User::factory()->create()->id)->id];
+        $this->postJson($f['begin'], ['cardId' => $f['production']->id, 'scope' => $foreign])
+            ->assertOk()->assertJsonPath('attempt.initialLearning', false);
     }
 
     public function test_virtual_piles_require_membership_and_a_queue_position(): void

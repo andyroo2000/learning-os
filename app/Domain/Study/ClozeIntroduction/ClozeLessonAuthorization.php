@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
 final class ClozeLessonAuthorization
 {
     // Availability/source activity is checked before this selection-scope predicate.
+    // Single-card mutations only: shared queue reads use their batched scope snapshot.
     public static function allows(Card $card, int $userId, array $scope, Carbon $now): bool
     {
         self::assertOwned($userId, $scope);

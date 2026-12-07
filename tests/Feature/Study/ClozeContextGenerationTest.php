@@ -12,6 +12,7 @@ use App\Domain\Study\Results\ClozeGeneratedContextResult;
 use App\Jobs\GenerateClozeContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\Support\ClozePilotFixture;
@@ -118,6 +119,7 @@ class ClozeContextGenerationTest extends TestCase
         $payload = ['id' => strtolower((string) Str::ulid()), 'kind' => 'speech', 'expectedVersion' => 0];
         $this->postJson($url, $payload)->assertOk();
         $this->travel(4)->hours();
+        $this->getJson($url.'/'.$payload['id'])->assertOk()->assertJsonPath('generation.status', 'failed');
         $next = [...$payload, 'id' => strtolower((string) Str::ulid())];
         $this->postJson($url, $next)->assertOk();
         $this->postJson($url, $payload)->assertOk()->assertJsonPath('generation.status', 'failed');
@@ -142,5 +144,17 @@ class ClozeContextGenerationTest extends TestCase
         $job->assertReleased(37);
         $job->assertNotFailed();
         $this->assertSame('queued', ClozeContextGeneration::query()->findOrFail($id)->status);
+    }
+
+    public function test_lost_dispatch_can_be_reenqueued_after_unique_lock_expires(): void
+    {
+        Queue::fake();
+        $id = strtolower((string) Str::ulid());
+        GenerateClozeContext::dispatch($id);
+        GenerateClozeContext::dispatch($id);
+        Queue::assertPushed(GenerateClozeContext::class, 1);
+        $this->travel(241)->seconds();
+        GenerateClozeContext::dispatch($id);
+        Queue::assertPushed(GenerateClozeContext::class, 2);
     }
 }

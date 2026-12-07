@@ -36,6 +36,7 @@ class ClozeContextGenerationController extends Controller
         return $this->access->locked(AuthenticatedUser::id($request), $targetId, function (ClozePilotTarget $target) use ($request, $contextId, $generationId): JsonResponse {
             $generation = ClozeContextGeneration::query()->where('target_id', $target->id)->where('context_id', strtolower($contextId))
                 ->whereKey(strtolower($generationId))->firstOrFail();
+            $generation->expire();
             $context = ClozePilotContext::query()->findOrFail($generation->context_id);
 
             return response()->json(['generation' => (new ClozeContextGenerationResource($generation))->resolve($request),

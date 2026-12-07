@@ -25,6 +25,8 @@ class GenerateClozeContext implements ShouldBeUnique, ShouldQueue
 
     public int $timeout = 180;
 
+    public int $uniqueFor = 240;
+
     public function __construct(public readonly string $generationId)
     {
         $this->retryDeadline = now()->addHours(3)->timestamp;

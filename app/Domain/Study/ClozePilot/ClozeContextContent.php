@@ -15,7 +15,9 @@ final class ClozeContextContent
         }
         $prompt = $context->bundle['prompt'];
         $answer = $context->bundle['answer'];
-        preg_match('/\{\{c1::([^{}:]+)\}\}/u', $prompt['clozeText'], $matches, PREG_OFFSET_CAPTURE);
+        if (preg_match('/\{\{c\d+::([^{}:]+)(?:::[^{}]*)?\}\}/u', $prompt['clozeText'], $matches, PREG_OFFSET_CAPTURE) !== 1) {
+            return null;
+        }
 
         return [
             'sentence' => $answer['restoredText'],
@@ -41,6 +43,7 @@ final class ClozeContextContent
             'accepted_answers.*' => ['required', 'string', 'max:200'],
             'audio_asset_id' => ['nullable', 'string', 'ulid'],
             'audio_text' => ['nullable', 'string', 'max:500'],
+            'audio_source' => ['nullable', 'string', 'in:imported,generated,recorded'],
             'pronunciation' => ['nullable', 'string', 'max:1000'],
             'voice_id' => ['nullable', 'string', 'max:100'],
             'source_reference' => ['nullable', 'string', 'max:2000'],

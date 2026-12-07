@@ -7,6 +7,15 @@ use App\Domain\Flashcards\Models\Card;
 
 final class ClozePilotRotation
 {
+    public static function join(ClozePilotTarget $target, ClozePilotContext $context): void
+    {
+        $remaining = $target->remaining_context_ids ?? [];
+        if (! in_array($context->id, $remaining, true)) {
+            $target->remaining_context_ids = [...$remaining, $context->id];
+            $target->saveOrFail();
+        }
+    }
+
     // Caller holds the owner lock. Selection is persisted before returning a prompt.
     public function next(ClozePilotTarget $target, Card $card): ClozePilotContext
     {

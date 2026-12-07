@@ -109,7 +109,10 @@ class ClozeContextEditorTest extends TestCase
     {
         ['target' => $target] = $this->editorPilot();
         $attempt = $this->beginPilot($target->id);
-        $this->edit($attempt['contextId'], 'preview', 0)->assertOk();
+        $previewId = strtolower((string) Str::ulid());
+        $this->edit($attempt['contextId'], 'preview', 0, ['previewId' => $previewId])->assertOk();
+        $this->edit($attempt['contextId'], 'preview', 0, ['previewId' => $previewId])->assertOk();
+        $this->assertDatabaseCount('cloze_pilot_attempts', 2);
         $this->assertDatabaseHas('cloze_pilot_attempts', ['context_id' => $attempt['contextId'], 'status' => 'preview']);
         $this->edit($attempt['contextId'], 'remove', 0)->assertOk();
         $this->assertDatabaseHas('cloze_pilot_attempts', ['id' => $attempt['id'], 'status' => 'stale']);

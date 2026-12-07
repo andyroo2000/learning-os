@@ -45,10 +45,8 @@ final class ClozeContextEditor
         Card::query()->findOrFail($target->production_card_id)->mediaAssets()
             ->syncWithoutDetaching([strtolower($content['audio_asset_id'])]);
         // A newly enabled context joins this cycle without resetting other contexts.
-        $remaining = $target->remaining_context_ids ?? [];
-        if ($newlyEnabled && ! in_array($context->id, $remaining, true)) {
-            $target->remaining_context_ids = [...$remaining, $context->id];
-            $target->saveOrFail();
+        if ($newlyEnabled) {
+            ClozePilotRotation::join($target, $context);
         }
 
         return $context;

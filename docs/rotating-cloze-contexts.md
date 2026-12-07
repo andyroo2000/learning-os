@@ -12,7 +12,7 @@ This slice adds manual authoring to an explicitly enrolled rotating-cloze target
 - `publish`: validates the full sentence, selected blank, reading, translation and matching owned audio. Archives old and new immutable bundles. An in-flight attempt keeps its frozen old bundle and revision. Publication never creates a card, changes FSRS, or uses a new-card slot.
 - `disable`, `remove`: suppress future selection and invalidate pending attempts for that context. Remove retains all history and media; it is not a hard delete.
 - `enable`: restores an existing published context after inspection. Removed or never-published contexts require publication.
-- `preview`: records a conservative exposure without a grade. Clients call this for explicit preview/audio playback, not prefetch.
+- `preview`: requires a stable `previewId` ULID and records a conservative exposure without a grade. Repeating the same identity preserves the first exposure timestamp. Clients call this for explicit preview/audio playback, not prefetch.
 - `copy`: requires `sourceCardId`, `sourceRevision`, `sameSenseConfirmed: true`, and `audioMatchesConfirmed`. Copies full content/provenance into a draft, restores source cloze blanks, and leaves the source schedule intact. The learner must select the new blank. Matching owned audio is retained by the production card independently of source deletion. Otherwise audio is omitted for regeneration.
 
 All operations use the owner transaction before card writes and reject stale editor/source revisions. Rejected requests leave no partial context. A retry that receives `context_changed` must reload; it must not silently advance the expected version. Existing-card copying is a preparation step, not duplicate-source retirement.
@@ -26,3 +26,5 @@ Changing the sentence, intended pronunciation or voice clears draft audio. Editi
 Old pilot bundles are exposed as version-one authoring content without rewriting their cards or history. The first publication archives that original bundle. Attempts started on this schema record the context revision; older attempts retain their original frozen snapshots.
 
 Backend self-review covers hidden owner errors, immutable snapshots, source/authoring revision conflicts, media ownership/retention, Unicode occurrence selection, input bounds, PostgreSQL reset order, shared read/write throttles and legacy route contracts.
+
+Media readiness follows the existing media domain: an owned row is created after its complete file is persisted; there is no processing-state column. Publication verifies the file exists and preserves imported/generated/recorded provenance. The single file existence check remains inside the publication owner transaction to keep the mutation boundary explicit.

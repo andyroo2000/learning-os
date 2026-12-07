@@ -21,6 +21,7 @@ class ClozeContextRequest extends FormRequest
             'sourceRevision' => ['required_if:action,copy', 'integer', 'min:0'],
             'sameSenseConfirmed' => ['exclude_unless:action,copy', 'required', 'accepted'],
             'audioMatchesConfirmed' => ['required_if:action,copy', 'boolean'],
+            'previewId' => ['required_if:action,preview', 'string', 'ulid'],
         ];
     }
 }

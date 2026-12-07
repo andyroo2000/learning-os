@@ -41,7 +41,9 @@ class ClozeInitialLearningTest extends TestCase
     {
         $f = $this->lesson();
         $url = '/api/study/cloze-pilot/'.$f['target']->id.'/begin';
-        $this->postJson($url, ['lesson' => true])->assertUnprocessable();
+        foreach ([true, 1, '1'] as $lesson) {
+            $this->postJson($url, ['lesson' => $lesson])->assertUnprocessable()->assertJsonValidationErrors('cardId');
+        }
         $this->postJson($url, ['lesson' => [], 'cardId' => $f['production']->id])->assertUnprocessable();
         $attempt = $this->postJson($url, ['cardId' => $f['production']->id, 'lesson' => true])->assertOk()->json('attempt');
         $this->postJson($url, ['cardId' => $f['production']->id])->assertConflict();
@@ -100,6 +102,28 @@ class ClozeInitialLearningTest extends TestCase
         $this->assertFalse($attempt->isFillable('initial_learning'));
     }
 
+    public function test_offset_timestamps_authorize_the_same_reserved_instant(): void
+    {
+        $f = $this->prepared();
+        $this->postJson($f['url'].'/introductions/'.$this->id(), ['cardId' => $f['production']->id])->assertOk();
+        $offset = now()->setTimezone('America/New_York')->format('Y-m-d\TH:i:s.vP');
+        $event = [...$this->event($f), 'shownAt' => $offset, 'revealedAt' => $offset, 'reviewedAt' => $offset, 'rating' => 'good'];
+        $this->postJson($f['url'].'/events', $event)->assertOk()->assertJsonPath('outcome.status', 'graded');
+        $attempt = ClozePilotAttempt::findOrFail($event['attemptId']);
+        $this->assertSame(now()->toJSON(), $attempt->shown_at->toJSON());
+        $this->assertSame(now()->toJSON(), $f['production']->fresh()->introduced_at->toJSON());
+    }
+
+    public function test_offline_lesson_against_a_mature_card_is_acknowledged_as_practice(): void
+    {
+        $f = $this->prepared(new: false);
+        $event = [...$this->event($f), 'revealedAt' => now()->toJSON(), 'reviewedAt' => now()->toJSON(), 'rating' => 'good'];
+        $response = $this->postJson($f['url'].'/events', $event)->assertOk()
+            ->assertJsonPath('outcome.status', 'practice')->assertJsonPath('outcome.reason', 'lesson_requires_new_card');
+        $this->postJson($f['url'].'/events', $event)->assertOk()->assertExactJson($response->json());
+        $this->assertDatabaseCount('card_review_events', 0);
+    }
+
     private function assertNoIndependentEvidence(array $f): void
     {
         $state = $f['target']->fresh()->policy_state;
@@ -118,9 +142,12 @@ class ClozeInitialLearningTest extends TestCase
         return $f;
     }
 
-    private function prepared(): array
+    private function prepared(bool $new = true): array
     {
         $f = $this->lesson();
+        if (! $new) {
+            $f['production']->forceFill(['study_status' => CardStudyStatus::Review, 'introduced_at' => now()->subDay(), 'due_at' => now()->subMinute()])->saveOrFail();
+        }
         $url = '/api/study/cloze-pilot/'.$f['target']->id.'/offline/'.$this->id();
         $lease = $this->postJson($url)->assertOk()->json('lease');
 

@@ -14,7 +14,12 @@ class ClozePilotBeginRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['cardId' => ['required_if:lesson,true', 'ulid'], 'lesson' => ['sometimes', 'boolean']];
+        return ['cardId' => ['required_if_accepted:lesson', 'ulid'], 'lesson' => ['sometimes', 'boolean']];
+    }
+
+    public function lesson(): bool
+    {
+        return (bool) $this->validated('lesson', false);
     }
 
     public function cardId(): ?string

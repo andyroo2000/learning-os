@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Domain\Study\ClozePilot\ClozeContextGeneration;
 use App\Domain\Study\ClozePilot\ProcessClozeContextGeneration;
+use App\Domain\Study\Exceptions\StudyPreviewMediaGenerationException;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -52,7 +53,14 @@ class GenerateClozeContext implements ShouldBeUnique, ShouldQueue
 
     public function handle(ProcessClozeContextGeneration $process): void
     {
-        $process->handle($this->generationId);
+        try {
+            $process->handle($this->generationId);
+        } catch (StudyPreviewMediaGenerationException $error) {
+            if ($error->httpStatus() !== 429) {
+                throw $error;
+            }
+            $this->release((int) ($error->responseHeaders()['Retry-After'] ?? 60));
+        }
     }
 
     public function failed(?Throwable $exception): void

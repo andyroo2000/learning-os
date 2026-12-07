@@ -41,12 +41,13 @@ final class ProcessClozeContextGeneration
     private function claim(ClozeContextGeneration $generation): bool
     {
         try {
-            return $this->access->locked($generation->user_id, $generation->target_id, function () use ($generation): bool {
+            return $this->access->locked($generation->user_id, $generation->target_id, function (ClozePilotTarget $target) use ($generation): bool {
                 $generation->refresh();
                 $generation->expire();
                 if ($generation->terminal()) {
                     return false;
                 }
+                Card::query()->ownedByActiveDeck($target->user_id)->whereKey($target->production_card_id)->firstOrFail();
                 $context = ClozePilotContext::query()->findOrFail($generation->context_id);
                 $generation->status = $context->editor_version === $generation->editor_version ? 'processing' : 'stale';
                 $generation->saveOrFail();

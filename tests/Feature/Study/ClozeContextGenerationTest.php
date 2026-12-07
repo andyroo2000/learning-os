@@ -7,6 +7,7 @@ use App\Domain\Study\ClozePilot\ClozeContextGeneration;
 use App\Domain\Study\ClozePilot\ClozePilotContext;
 use App\Domain\Study\ClozePilot\GenerateClozeContextContent;
 use App\Domain\Study\ClozePilot\ProcessClozeContextGeneration;
+use App\Domain\Study\Exceptions\StudyPreviewMediaGenerationException;
 use App\Domain\Study\Results\ClozeGeneratedContextResult;
 use App\Jobs\GenerateClozeContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -125,5 +126,21 @@ class ClozeContextGenerationTest extends TestCase
         $this->mock(GenerateClozeContextContent::class)->shouldNotReceive('handle');
         app(ProcessClozeContextGeneration::class)->handle($next['id']);
         $this->assertSame('stale', ClozeContextGeneration::query()->findOrFail($next['id'])->status);
+    }
+
+    public function test_spend_limit_releases_without_consuming_exception_retries(): void
+    {
+        Bus::fake();
+        ['target' => $target] = $this->pilot();
+        $context = ClozePilotContext::query()->where('target_id', $target->id)->firstOrFail();
+        $id = strtolower((string) Str::ulid());
+        $this->postJson($this->url($target->id, $context->id), ['id' => $id, 'kind' => 'speech', 'expectedVersion' => 0])->assertOk();
+        $this->mock(GenerateClozeContextContent::class)->shouldReceive('handle')->once()
+            ->andThrow(StudyPreviewMediaGenerationException::spendLimitExceeded(37));
+        $job = (new GenerateClozeContext($id))->withFakeQueueInteractions();
+        $job->handle(app(ProcessClozeContextGeneration::class));
+        $job->assertReleased(37);
+        $job->assertNotFailed();
+        $this->assertSame('queued', ClozeContextGeneration::query()->findOrFail($id)->status);
     }
 }

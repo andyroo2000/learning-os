@@ -79,6 +79,30 @@ class ClozeScopedQueueApiTest extends TestCase
         }
     }
 
+    public function test_unavailable_rotating_sibling_never_masks_eligible_sibling_in_scopes_or_counts(): void
+    {
+        ['user' => $user, 'production' => $production, 'recognition' => $recognition] = $this->pilot();
+        $pile = $this->pile($user->id, 'Quartet');
+        $cohort = $this->cohort($user->id);
+        $chapter = app(SaveStudyPileChapterAction::class)->handle($user->id, $pile->id, (string) Str::ulid(), ['title' => 'Inactive', 'is_active' => false]);
+        foreach ([$production, $recognition] as $index => $card) {
+            $card->forceFill(['book_pile_id' => $pile->id, 'introduction_cohort_id' => $cohort->id,
+                'new_queue_position' => $index, 'learn_soon' => true])->saveOrFail();
+        }
+        foreach ([['introduction_available_at' => now()->addDay()], ['book_chapter_id' => $chapter->id], ['variant_status' => 'locked']] as $blocked) {
+            $production->forceFill(['introduction_available_at' => null, 'book_chapter_id' => null, 'variant_status' => null, ...$blocked])->saveOrFail();
+            foreach ([$pile->id, 'learn-soon'] as $pileId) {
+                $this->postJson('/api/study/lessons/start', ['pileId' => $pileId], self::CAPABILITY)
+                    ->assertOk()->assertJsonCount(1, 'cards')->assertJsonPath('cards.0.syncId', $recognition->id);
+            }
+            $this->postJson('/api/study/introduction-cohorts/'.$cohort->id.'/lessons/start', [], self::CAPABILITY)
+                ->assertOk()->assertJsonCount(1, 'cards')->assertJsonPath('cards.0.syncId', $recognition->id);
+            $this->getJson('/api/study/piles', self::CAPABILITY)->assertOk()
+                ->assertJsonPath('piles.0.ready_count', 1)->assertJsonPath('piles.0.new_count', 2)
+                ->assertJsonPath('learn_soon.ready_count', 1)->assertJsonPath('piles.0.chapters.0.ready_count', 0);
+        }
+    }
+
     private function pile(int $userId, string $title)
     {
         return app(SaveStudyPileAction::class)->handle($userId, (string) Str::ulid(), ['title' => $title, 'is_active' => true]);

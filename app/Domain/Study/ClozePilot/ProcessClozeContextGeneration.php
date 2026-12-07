@@ -5,6 +5,8 @@ namespace App\Domain\Study\ClozePilot;
 use App\Domain\Flashcards\Models\Card;
 use App\Domain\Study\Results\ClozeGeneratedContextResult;
 use App\Domain\Study\Services\StudyGeneratedSpeechMedia;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 final class ProcessClozeContextGeneration
@@ -26,6 +28,11 @@ final class ProcessClozeContextGeneration
         try {
             $result = $this->generate->handle($generation);
             $this->applyOrDiscard($generation, $result);
+        } catch (ValidationException) {
+            ClozeContextGeneration::query()->whereKey($id)->where('status', 'processing')
+                ->update(['status' => 'failed', 'error' => 'Generated content did not match this example. Retry or complete it manually.']);
+        } catch (ModelNotFoundException) {
+            ClozeContextGeneration::query()->whereKey($id)->where('status', 'processing')->update(['status' => 'stale']);
         } catch (Throwable $error) {
             ClozeContextGeneration::query()->whereKey($id)->where('status', 'processing')->update(['status' => 'queued']);
             throw $error;

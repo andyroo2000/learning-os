@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Study;
 
+use App\Domain\Study\ClozePilot\ClozeContextGeneration;
 use App\Domain\Study\ClozePilot\ClozePilotContext;
 use App\Domain\Study\ClozePilot\ProcessClozeContextGeneration;
 use App\Domain\Study\Services\FishAudioSpeechGenerator;
@@ -10,7 +11,6 @@ use App\Domain\Study\Support\StudyCardGenerationDefaults;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Tests\Support\ClozePilotFixture;
 use Tests\TestCase;
 
@@ -61,12 +61,8 @@ class ClozeContextGeneratedContentTest extends TestCase
         $this->mock(OpenAiStudyCardGenerator::class)->shouldReceive('generateJson')->once()
             ->andReturn('{"reading":"different sentence","translation":"Different."}');
         $id = $this->requestGeneration($target->id, $context->id, 'reading');
-        try {
-            app(ProcessClozeContextGeneration::class)->handle($id);
-            $this->fail('Expected the changed sentence to be rejected.');
-        } catch (ValidationException $error) {
-            $this->assertArrayHasKey('reading', $error->errors());
-        }
+        app(ProcessClozeContextGeneration::class)->handle($id);
+        $this->assertSame('failed', ClozeContextGeneration::query()->findOrFail($id)->status);
         $this->assertNull($context->fresh()->draft);
     }
 

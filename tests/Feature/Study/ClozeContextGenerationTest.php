@@ -34,6 +34,8 @@ class ClozeContextGenerationTest extends TestCase
         $this->postJson($url, [...$payload, 'id' => (string) Str::ulid()])->assertConflict();
         $this->mock(GenerateClozeContextContent::class)->shouldReceive('handle')->once()
             ->andReturn(new ClozeGeneratedContextResult(['reading' => '雨[あめ]で 試合[しあい]を 延期[えんき]しました。', 'translation' => 'We postponed the game because of rain.']));
+        // A crashed worker can leave processing behind; redelivery must still finish it once.
+        ClozeContextGeneration::query()->whereKey($payload['id'])->update(['status' => 'processing']);
         app(ProcessClozeContextGeneration::class)->handle($payload['id']);
         app(ProcessClozeContextGeneration::class)->handle($payload['id']);
         $this->postJson($url, $payload)->assertOk()->assertJsonPath('generation.status', 'ready');

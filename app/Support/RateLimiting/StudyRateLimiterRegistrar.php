@@ -5,6 +5,7 @@ namespace App\Support\RateLimiting;
 use App\Domain\Flashcards\Support\NewCardQueueReorderRateLimiter;
 use App\Domain\Reviews\Support\CardReviewEventCreateRateLimiter;
 use App\Domain\Reviews\Support\CardReviewEventUndoRateLimiter;
+use App\Domain\Study\Support\ClozeContextGenerationRateLimiter;
 use App\Domain\Study\Support\DailyAudioPracticeGenerationRateLimiter;
 use App\Domain\Study\Support\StudyActivitySessionRateLimiter;
 use App\Domain\Study\Support\StudyCardActionRateLimiter;
@@ -69,6 +70,8 @@ final class StudyRateLimiterRegistrar
 
     private static function registerStudyDraftRateLimiters(): void
     {
+        RateLimiter::for(ClozeContextGenerationRateLimiter::NAME,
+            fn (Request $request): Limit => (new ClozeContextGenerationRateLimiter)->limit($request));
         $studyCardDraftAutosaveRateLimiter = new StudyCardDraftAutosaveRateLimiter;
         RateLimiter::for(StudyCardDraftAutosaveRateLimiter::NAME, function (Request $request) use ($studyCardDraftAutosaveRateLimiter): Limit {
             return $studyCardDraftAutosaveRateLimiter->limit($request);

@@ -11,6 +11,7 @@ use App\Domain\Reviews\Support\CardReviewChronology;
 use App\Domain\Reviews\Support\CardReviewStateRestorer;
 use App\Domain\Reviews\Sync\CardReviewEventSyncPayload;
 use App\Domain\Study\ClozePilot\ClozePilotTarget;
+use App\Domain\Study\ClozePilot\ClozeUndoState;
 use App\Domain\Study\ClozePilot\RefreshClozePolicy;
 use App\Domain\Sync\Actions\RecordSyncFeedEntryAction;
 use App\Domain\Sync\Data\RecordSyncFeedEntryData;
@@ -41,7 +42,7 @@ class UndoCardReviewEventAction
                 throw UndoCardReviewEventException::missingSnapshot();
             }
 
-            CardReviewStateRestorer::restore($card, $snapshot);
+            CardReviewStateRestorer::restore($card, ClozeUndoState::preserveManualChanges($card, $reviewEvent, $snapshot));
             $card->saveOrFail();
 
             $userId = $card->ownerUserId();

@@ -3,6 +3,7 @@
 namespace App\Domain\Study\ClozeOffline;
 
 use App\Domain\Study\ClozePilot\ClozePilotTarget;
+use App\Domain\Study\ClozePilot\RefreshClozePolicy;
 use Illuminate\Support\Str;
 
 final class CreateClozeOfflineLease
@@ -18,6 +19,7 @@ final class CreateClozeOfflineLease
 
             return $existing;
         }
+        app(RefreshClozePolicy::class)->handle($target);
         $lease = new ClozeOfflineLease;
         $issued = now();
         $lease->forceFill(['id' => $id, 'user_id' => $target->user_id, 'target_id' => $target->id,

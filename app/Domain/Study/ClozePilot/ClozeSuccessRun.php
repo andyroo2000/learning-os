@@ -36,6 +36,17 @@ final class ClozeSuccessRun
             && in_array($attempt->grade, ['hard', 'good', 'easy'], true);
     }
 
+    public function snapshot(): array
+    {
+        $reviews = array_values($this->days);
+        $last = $reviews === [] ? null : end($reviews);
+
+        return ['dayCount' => count($reviews),
+            'contextIds' => array_values(array_unique(array_filter(array_map(fn ($attempt) => $attempt->context_id, $reviews)))),
+            'firstReviewedAt' => ($reviews[0] ?? null)?->reviewed_at?->toJSON(),
+            'lastReviewedAt' => $last?->reviewed_at?->toJSON(), 'lastStudyDay' => $last?->study_day];
+    }
+
     public function diverse(): bool
     {
         $contexts = array_unique(array_map(fn (ClozePilotAttempt $attempt): ?string => $attempt->context_id, $this->days));

@@ -5,6 +5,7 @@ namespace App\Domain\Study\ClozeOffline;
 use App\Domain\Flashcards\Models\Card;
 use App\Domain\Reviews\Models\CardReviewEvent;
 use App\Domain\Reviews\Support\CardReviewStateSnapshot;
+use App\Domain\Study\ClozeIntroduction\ClozeIntroductionReservation;
 use App\Domain\Study\ClozePilot\ClozePilotAttempt;
 use App\Domain\Study\ClozePilot\ClozePilotContext;
 use App\Domain\Study\ClozePilot\ClozePilotTarget;
@@ -70,15 +71,15 @@ final class ClozeOfflineReviewEligibility
             $expected = ClozeScheduleTransition::recordedAfter($expected, $review->scheduler_state_after, $review->rating->value, $review->reviewed_at);
         }
 
-        return self::currentScheduleReason($card, $attempt, $expected);
+        return self::currentScheduleReason($lease, $card, $attempt, $expected);
     }
 
-    private static function currentScheduleReason(Card $card, ClozePilotAttempt $attempt, array $expected): ?string
+    private static function currentScheduleReason(ClozeOfflineLease $lease, Card $card, ClozePilotAttempt $attempt, array $expected): ?string
     {
         if (! ClozeScheduleValue::same(CardReviewStateSnapshot::beforeReview($card), $expected)) {
             return 'manual_state_changed';
         }
-        if ($expected['study_status'] === 'new') {
+        if ($expected['study_status'] === 'new' && ! ClozeIntroductionReservation::allows($lease, $attempt)) {
             return 'new_card_requires_reservation';
         }
         if ($card->due_at !== null && $card->due_at->gt($attempt->shown_at)) {

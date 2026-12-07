@@ -12,6 +12,7 @@ use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -86,6 +87,37 @@ class ClozeWordIdentityTest extends TestCase
         $migration->up();
         $this->assertSame($expected, $target->fresh()->word_identity_key);
         $this->assertSame('エンキスル', $target->fresh()->word_reading);
+    }
+
+    public function test_migration_collision_reports_target_ids_and_rolls_back_schema(): void
+    {
+        [$deck, $audio] = $this->fixture();
+        $url = $this->preview($this->definition($deck, $audio));
+        $this->postJson($url.'/apply')->assertOk();
+        $first = ClozePilotTarget::firstOrFail();
+        $migration = require database_path('migrations/2026_12_07_070000_add_cloze_word_identity.php');
+        $migration->down();
+        $duplicate = DB::table('cloze_pilot_targets')->where('id', $first->id)->first();
+        $secondId = strtolower((string) Str::ulid());
+        DB::table('cloze_pilot_targets')->insert([...((array) $duplicate), 'id' => $secondId,
+            'production_card_id' => Card::factory()->for($deck)->create()->id]);
+        try {
+            $migration->up();
+            $this->fail('Duplicate schedules must not be silently merged.');
+        } catch (\RuntimeException $error) {
+            $this->assertStringContainsString($first->id, $error->getMessage());
+            $this->assertStringContainsString($secondId, $error->getMessage());
+            $this->assertFalse(Schema::hasColumn('cloze_pilot_targets', 'word_identity_key'));
+        } finally {
+            DB::table('cloze_pilot_targets')->where('id', $secondId)->delete();
+            $migration->up();
+        }
+    }
+
+    public function test_invalid_unicode_cannot_silently_change_identity_algorithm(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        ClozeWordIdentity::key("\xff", 'よみ', 'meaning');
     }
 
     private function preview(array $definition): string

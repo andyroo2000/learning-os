@@ -37,8 +37,9 @@ final class ClozePilotRotation
         }
 
         return ClozePilotAttempt::query()->where('target_id', $target->id)->where('card_id', $card->id)
-            ->where('status', 'graded')->whereIn('id', function ($query): void {
-                $query->select('id')->from('card_review_events');
+            ->where('status', 'graded')->whereExists(function ($query): void {
+                $query->selectRaw('1')->from('card_review_events')
+                    ->whereColumn('card_review_events.id', 'cloze_pilot_attempts.id');
             })->orderByDesc('reviewed_at')->orderByDesc('id')->value('context_id');
     }
 

@@ -53,6 +53,9 @@ final class CompleteClozePilotAttempt
 
     private function reveal(ClozePilotAttempt $attempt): void
     {
+        if ($attempt->status === 'revealed') {
+            return;
+        }
         $attempt->status = 'revealed';
         $attempt->revealed_at ??= now();
         $attempt->exposed_at = now();

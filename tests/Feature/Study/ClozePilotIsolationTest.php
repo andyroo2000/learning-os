@@ -42,7 +42,7 @@ class ClozePilotIsolationTest extends TestCase
         $this->assertNull($card->fresh()->introduced_at);
     }
 
-    public function test_disabled_pilot_and_other_users_cannot_access_targets_or_attempts(): void
+    public function test_other_users_cannot_access_targets_or_attempts(): void
     {
         ['target' => $target] = $this->pilot();
         $attempt = $this->beginPilot($target->id);
@@ -50,8 +50,6 @@ class ClozePilotIsolationTest extends TestCase
         $this->postJson('/api/study/cloze-pilot/'.$target->id.'/begin')->assertNotFound();
         $this->actOnPilot($target->id, $attempt['id'], 'report')->assertNotFound();
         $this->getJson('/api/study/cloze-pilot')->assertOk()->assertJsonCount(0, 'targets');
-        config(['cloze-pilot.enabled' => false]);
-        $this->getJson('/api/study/cloze-pilot')->assertNotFound();
     }
 
     public function test_capability_and_sync_contracts_are_explicit_without_duplicate_enrollment_writes(): void

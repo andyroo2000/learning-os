@@ -23,8 +23,10 @@ final class ClozePilotCards
 
     public static function due(ClozePilotTarget $target, Collection $cards): ?Card
     {
-        return $cards->filter(function (Card $card) use ($target): bool {
-            $available = ClozePilotEligibility::availableAt($card, $target);
+        $snapshot = ClozePilotAvailabilitySnapshot::load([$target->id]);
+
+        return $cards->filter(function (Card $card) use ($target, $snapshot): bool {
+            $available = ClozePilotEligibility::availableAt($card, $target, $snapshot);
 
             return $available !== null && $available->lte(now());
         })->sortBy(fn (Card $card): string => implode(':', [

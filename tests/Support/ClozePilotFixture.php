@@ -16,7 +16,6 @@ trait ClozePilotFixture
 {
     private function pilot(): array
     {
-        config(['cloze-pilot.enabled' => true]);
         Storage::fake('media');
         $user = User::factory()->create();
         $deck = Deck::factory()->for($user)->create();

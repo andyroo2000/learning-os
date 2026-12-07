@@ -19,7 +19,6 @@ final class EnrollClozePilot
 {
     public function handle(int $userId, array $input): ClozePilotTarget
     {
-        abort_unless(config('cloze-pilot.enabled'), 404);
         $data = ClozePilotDefinition::validate($input);
 
         return DB::transaction(function () use ($userId, $data): ClozePilotTarget {
@@ -35,6 +34,7 @@ final class EnrollClozePilot
                 return $existing;
             }
 
+            $this->assertUnusedContextIds($data['contexts']);
             $cards = $this->cards($userId, $data);
             $target = new ClozePilotTarget;
             foreach (['id', 'label', 'sense', 'time_zone', 'production_card_id'] as $key) {
@@ -66,6 +66,13 @@ final class EnrollClozePilot
         }
 
         return $cards;
+    }
+
+    private function assertUnusedContextIds(array $contexts): void
+    {
+        if (ClozePilotContext::query()->whereIn('id', array_column($contexts, 'id'))->exists()) {
+            throw ValidationException::withMessages(['contexts' => 'Choose unused context IDs.']);
+        }
     }
 
     private function assertFreshCard(Card $card, CardType $expectedType): void

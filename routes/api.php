@@ -46,7 +46,6 @@ $studyRouteRegistrars = [
     require __DIR__.'/api/study-card-library.php',
     require __DIR__.'/api/study-activity.php',
     require __DIR__.'/api/study-reviews.php',
-    require __DIR__.'/api/study-cloze-pilot.php',
     require __DIR__.'/api/study-card-mutations.php',
     require __DIR__.'/api/study-media.php',
     require __DIR__.'/api/study-preferences-japanese.php',
@@ -76,5 +75,8 @@ Route::middleware('auth:sanctum')->group(require __DIR__.'/api/journal.php');
 Route::middleware('auth:sanctum')->group(require __DIR__.'/api/learn.php');
 Route::get('journal/avatars/{avatar}', JournalAvatarController::class)
     ->where('avatar', '[a-z0-9-]+')->name('journal.avatar');
+
+Route::middleware(['auth:sanctum', 'throttle:'.StudyCompatibilityTrafficRateLimiter::NETWORK_NAME])
+    ->group(require __DIR__.'/api/study-cloze-pilot.php');
 
 unset($authenticatedRouteRegistrars, $authRoutes, $deckRoutes, $publicMediaAnalyticsRoutes, $studyRouteRegistrars);

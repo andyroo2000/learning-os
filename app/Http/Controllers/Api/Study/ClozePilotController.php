@@ -17,10 +17,9 @@ class ClozePilotController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        abort_unless(config('cloze-pilot.enabled'), 404);
         $targets = ClozePilotTarget::query()->where('user_id', AuthenticatedUser::id($request))->orderBy('id')->get();
 
-        return response()->json(['targets' => $targets->map(ClozePilotView::target(...))->all()]);
+        return response()->json(['targets' => ClozePilotView::targets($targets, AuthenticatedUser::id($request))]);
     }
 
     public function begin(Request $request, string $targetId): JsonResponse

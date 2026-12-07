@@ -12,7 +12,6 @@ final class ClozePilotAccess
 {
     public function locked(int $userId, string $targetId, Closure $operation): mixed
     {
-        abort_unless(config('cloze-pilot.enabled'), 404);
         abort_unless(Str::isUlid(trim($targetId)), 404);
 
         return DB::transaction(function () use ($userId, $targetId, $operation): mixed {

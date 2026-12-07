@@ -8,23 +8,22 @@ use Illuminate\Support\Carbon;
 
 final class ClozePilotEligibility
 {
-    public static function availableAt(Card $card, ClozePilotTarget $target): ?Carbon
+    public static function availableAt(Card $card, ClozePilotTarget $target, ?ClozePilotAvailabilitySnapshot $snapshot = null): ?Carbon
     {
         if (! $card->isProgressionAvailable() || in_array($card->study_status, [CardStudyStatus::Suspended, CardStudyStatus::Buried], true)) {
             return null;
         }
-        if ($card->id === $target->production_card_id && ! ClozePilotContext::query()->where('target_id', $target->id)->whereNull('disabled_at')->exists()) {
+        $snapshot ??= ClozePilotAvailabilitySnapshot::load([$target->id]);
+        if ($card->id === $target->production_card_id && ! $snapshot->hasContext($target->id)) {
             return null;
         }
 
         $due = $card->due_at?->copy() ?? Carbon::createFromTimestampUTC(0);
-        $burial = ClozePilotAttempt::query()->where('target_id', $target->id)
-            ->where('card_id', $card->id)->max('buried_until');
+        $burial = $snapshot->burial($target->id, $card->id);
         if ($burial !== null) {
             $due = $due->max(Carbon::parse($burial, 'UTC'));
         }
-        $exposure = ClozePilotAttempt::query()->where('target_id', $target->id)
-            ->where('card_id', '!=', $card->id)->max('exposed_at');
+        $exposure = $snapshot->siblingExposure($target->id, $card->id);
         if ($exposure === null) {
             return $due;
         }

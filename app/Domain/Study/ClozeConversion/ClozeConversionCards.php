@@ -15,14 +15,27 @@ final class ClozeConversionCards
         $cards = Card::query()->ownedByActiveDeck($userId)->whereIn('cards.id', $ids)->orderBy('cards.id')->lockForUpdate()->get()->keyBy('id');
         abort_unless($cards->count() === count($ids), 404);
         foreach ($cards as $card) {
-            $expected = in_array($card->id, $input['recognitionCardIds'], true) ? CardType::Recognition : CardType::Cloze;
-            if ($card->card_type !== $expected || $card->cloze_pilot_target_id !== null) {
+            if (! self::matchesRole($card, $input) || $card->cloze_pilot_target_id !== null) {
                 throw ValidationException::withMessages(['cards' => 'Choose unconverted cards matching their selected review roles.']);
             }
         }
         self::assertCompletePaths($cards, $userId);
 
         return $cards;
+    }
+
+    private static function matchesRole(Card $card, array $input): bool
+    {
+        if (in_array($card->id, $input['recognitionCardIds'], true)) {
+            return $card->card_type === CardType::Recognition;
+        }
+        if (in_array($card->id, $input['retireProductionCardIds'], true)) {
+            // Older full-sentence production cards keep their original content and
+            // schedule; only the reversible duplicate-production policy retires them.
+            return in_array($card->card_type, [CardType::Cloze, CardType::Production], true);
+        }
+
+        return $card->card_type === CardType::Cloze;
     }
 
     private static function assertCompletePaths(Collection $cards, int $userId): void

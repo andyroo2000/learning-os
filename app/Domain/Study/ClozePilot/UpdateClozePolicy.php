@@ -41,10 +41,10 @@ final class UpdateClozePolicy
     private function validateMembers(ClozePilotTarget $target, array $settings): void
     {
         $ids = ClozePilotCards::forTarget($target)->pluck('id')->all();
-        $requested = [...array_keys($settings['roles'] ?? []), ...($settings['keepCardIds'] ?? [])];
-        foreach ($requested as $id) {
-            if ($id === $target->production_card_id || ! in_array($id, $ids, true)) {
-                throw ValidationException::withMessages(['settings' => 'Choose sibling cards belonging to this word.']);
+        $fields = ['roles' => array_keys($settings['roles'] ?? []), 'keepCardIds' => $settings['keepCardIds'] ?? []];
+        foreach ($fields as $field => $requested) {
+            if (in_array($target->production_card_id, $requested, true) || array_diff($requested, $ids) !== []) {
+                throw ValidationException::withMessages(['settings.'.$field => 'Choose sibling cards belonging to this word.']);
             }
         }
     }

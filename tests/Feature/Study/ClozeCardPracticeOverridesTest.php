@@ -7,6 +7,7 @@ use App\Domain\Flashcards\Models\Card;
 use App\Domain\Study\ClozePilot\ClozePilotAccess;
 use App\Domain\Study\ClozePilot\ClozePilotEligibility;
 use App\Domain\Study\ClozePilot\ClozePilotTarget;
+use App\Domain\Study\ClozePilot\ClozePolicySettings;
 use App\Domain\Study\ClozePilot\UpdateClozePolicy;
 use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -22,6 +23,7 @@ class ClozeCardPracticeOverridesTest extends TestCase
     public function test_duplicate_schedule_can_be_restored_and_retired_without_changing_history(): void
     {
         ['target' => $target, 'recognition' => $sibling] = $this->pilot();
+        $this->assertSame([], ClozePolicySettings::forTarget($target)['keepCardIds']);
         $target->policy_settings = ['roles' => [$sibling->id => 'duplicate_production']];
         $target->saveOrFail();
         $before = $sibling->fresh()->getRawOriginal();
@@ -60,8 +62,11 @@ class ClozeCardPracticeOverridesTest extends TestCase
         $foreign = Card::factory()->create();
         $url = '/api/study/cloze-pilot/'.$target->id.'/policy';
         foreach ([$anchor->id, $foreign->id, (string) Str::ulid()] as $id) {
-            $this->putJson($url, ['expectedVersion' => 0, 'settings' => ['keepCardIds' => [$id]]])->assertUnprocessable();
+            $this->putJson($url, ['expectedVersion' => 0, 'settings' => ['keepCardIds' => [$id]]])
+                ->assertUnprocessable()->assertJsonValidationErrors('settings.keepCardIds');
         }
+        $this->putJson($url, ['expectedVersion' => 0, 'settings' => ['roles' => [$anchor->id => 'audio']]])
+            ->assertUnprocessable()->assertJsonValidationErrors('settings.roles');
         $this->assertSame(0, $target->fresh()->policy_version);
         $this->putJson($url, ['expectedVersion' => 0, 'settings' => [
             'roles' => [$sibling->id => 'reading'], 'keepCardIds' => [$sibling->id],

@@ -19,9 +19,9 @@ final class ClozeCardPracticeOverrides
 
     public static function validate(mixed $ids): void
     {
-        Validator::make(['keepCardIds' => $ids], [
-            'keepCardIds' => ['present', 'array', 'max:100'],
-            'keepCardIds.*' => ['required', 'ulid', 'distinct:ignore_case'],
+        Validator::make(['settings' => ['keepCardIds' => $ids]], [
+            'settings.keepCardIds' => ['present', 'array', 'max:100'],
+            'settings.keepCardIds.*' => ['required', 'ulid', 'distinct:ignore_case'],
         ])->validate();
     }
 }

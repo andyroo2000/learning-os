@@ -83,7 +83,7 @@ final class ClozeContextActions
         $attempt->card_snapshot = ['draft' => $context->draft, 'bundle' => $context->bundle, 'editorVersion' => $context->editor_version];
         $attempt->state_fingerprint = ClozePilotAttempt::fingerprint($card);
         $attempt->status = 'preview';
-        ClozeExposure::record($attempt, $target);
+        ClozeExposure::record($attempt, $target, 'preview');
         $attempt->saveOrFail();
 
         return $context;

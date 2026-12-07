@@ -2,8 +2,6 @@
 
 namespace App\Domain\Study\ClozePilot;
 
-use App\Domain\Flashcards\Models\Card;
-use App\Http\Resources\Study\StudyCardSummaryResource;
 use Illuminate\Support\Collection;
 
 final class BeginClozePilotAttempt
@@ -27,10 +25,11 @@ final class BeginClozePilotAttempt
         $attempt->card_id = $card->id;
         $attempt->context_id = $context?->id;
         $attempt->context_revision = $context?->revision;
-        $attempt->card_snapshot = $this->snapshot($card, $context);
+        $attempt->card_snapshot = ClozeAttemptPresentation::snapshot($card, $context);
         $attempt->state_fingerprint = ClozePilotAttempt::fingerprint($card);
         $attempt->status = 'started';
-        ClozeExposure::begin($attempt, $target, $card, $context);
+        $attempt->evidence_version = $context?->evidence_version;
+        ClozeExposure::begin($attempt, $target, $card);
         $attempt->saveOrFail();
         if ($context !== null && $target->production_activated_at === null) {
             $target->production_activated_at = now();
@@ -43,7 +42,7 @@ final class BeginClozePilotAttempt
     private function resume(ClozePilotTarget $target, Collection $cards): ?ClozePilotAttempt
     {
         $pending = ClozePilotAttempt::query()->where('target_id', $target->id)
-            ->whereIn('status', ['started', 'revealed'])->orderBy('id')->first();
+            ->whereIn('status', ['started', 'revealed'])->where('practice', false)->orderBy('id')->first();
         if ($pending === null) {
             return null;
         }
@@ -60,16 +59,5 @@ final class BeginClozePilotAttempt
         $pending->saveOrFail();
 
         return $pending;
-    }
-
-    private function snapshot(Card $card, ?ClozePilotContext $context): array
-    {
-        $display = clone $card;
-        if ($context !== null) {
-            $display->prompt_json = $context->bundle['prompt'];
-            $display->answer_json = $context->bundle['answer'];
-        }
-
-        return StudyCardSummaryResource::make($display)->resolve();
     }
 }

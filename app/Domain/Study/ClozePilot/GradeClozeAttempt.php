@@ -18,7 +18,7 @@ final class GradeClozeAttempt
         $attempt->reviewed_at = now();
         $attempt->study_day = now()->setTimezone($attempt->study_time_zone ?? $target->time_zone)->toDateString();
         $attempt->primed = $attempt->primed || ClozeExposure::interveningPreview($attempt);
-        ClozeExposure::record($attempt, $target);
+        ClozeExposure::record($attempt, $target, 'grade');
         if ($attempt->primed || $attempt->practice) {
             $attempt->status = 'practice';
             $attempt->practice = true;

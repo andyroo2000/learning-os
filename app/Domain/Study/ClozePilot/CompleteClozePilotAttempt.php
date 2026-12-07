@@ -66,7 +66,7 @@ final class CompleteClozePilotAttempt
         }
         $attempt->status = 'revealed';
         $attempt->revealed_at ??= now();
-        ClozeExposure::record($attempt, $target);
+        ClozeExposure::record($attempt, $target, 'reveal');
         $attempt->saveOrFail();
     }
 
@@ -81,7 +81,7 @@ final class CompleteClozePilotAttempt
         $context->saveOrFail();
         ClozeContextEditor::invalidatePending($context);
         $attempt->status = 'reported';
-        ClozeExposure::record($attempt, $target);
+        ClozeExposure::record($attempt, $target, 'report');
         $attempt->saveOrFail();
         app(RefreshClozePolicy::class)->handle($target);
     }

@@ -25,7 +25,8 @@ class ClozeSharedQueueApiTest extends TestCase
         $this->postJson('/api/study/session/start', [], self::CAPABILITY)->assertOk()
             ->assertJsonCount(1, 'cards')->assertJsonPath('cards.0.clozeTargetId', $target->id)
             ->assertJsonPath('cards.0.syncId', $production->id)->assertJsonPath('overview.dueCount', 1);
-        $this->getJson('/api/study/overview', self::CAPABILITY)->assertOk()->assertJsonPath('dueCount', 1);
+        $this->getJson('/api/study/overview', self::CAPABILITY)->assertOk()->assertJsonPath('dueCount', 1)
+            ->assertJsonPath('nextDueAt', now()->subDay()->toJSON());
         $attempt = $this->beginPilot($target->id);
         $this->actOnPilot($target->id, $attempt['id'], 'reveal')->assertOk();
         $this->actOnPilot($target->id, $attempt['id'], 'good')->assertOk();

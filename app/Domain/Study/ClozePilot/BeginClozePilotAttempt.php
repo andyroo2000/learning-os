@@ -11,13 +11,13 @@ final class BeginClozePilotAttempt
         $cards = ClozePilotCards::forTarget($target, true)->keyBy('id');
         if ($cardId !== null) {
             abort_unless($cards->has($cardId), 404);
-            $cards = $cards->only([$cardId])->keyBy('id');
         }
-        $pending = $this->resume($target, $cards);
+        $pending = $this->resume($target, $cards, $cardId);
         if ($pending !== null) {
-            return $pending;
+            return $cardId === null || $pending->card_id === $cardId ? $pending : null;
         }
-        $card = ClozePilotCards::due($target, $cards);
+        $selection = $cardId === null ? $cards : $cards->only([$cardId]);
+        $card = ClozePilotCards::due($target, $selection);
         if ($card === null) {
             return null;
         }
@@ -43,10 +43,10 @@ final class BeginClozePilotAttempt
         return $attempt;
     }
 
-    private function resume(ClozePilotTarget $target, Collection $cards): ?ClozePilotAttempt
+    private function resume(ClozePilotTarget $target, Collection $cards, ?string $cardId): ?ClozePilotAttempt
     {
         $pending = ClozePilotAttempt::query()->where('target_id', $target->id)
-            ->whereIn('card_id', $cards->keys())->whereNull('offline_lease_id')->whereIn('status', ['started', 'revealed'])->where('practice', false)->orderBy('id')->first();
+            ->whereNull('offline_lease_id')->whereIn('status', ['started', 'revealed'])->where('practice', false)->orderBy('id')->first();
         if ($pending === null) {
             return null;
         }
@@ -56,6 +56,9 @@ final class BeginClozePilotAttempt
             $pending->saveOrFail();
 
             return null;
+        }
+        if ($cardId !== null && $pending->card_id !== $cardId) {
+            return $pending;
         }
         // Resuming displays the same frozen context, but is a fresh exposure.
         $pending->primed = $pending->primed || ClozeExposure::interveningPreview($pending);

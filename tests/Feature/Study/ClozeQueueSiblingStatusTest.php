@@ -37,7 +37,9 @@ class ClozeQueueSiblingStatusTest extends TestCase
         $first = $this->postJson($url, ['cardId' => strtoupper($recognition->id)])->assertOk();
         $first->assertJsonPath('attempt.card.syncId', $recognition->id);
         $this->postJson($url, ['cardId' => $recognition->id])->assertOk()->assertJsonPath('attempt.id', $first->json('attempt.id'));
+        $this->travel(2)->days();
         $this->postJson($url, ['cardId' => $production->id])->assertOk()->assertJsonPath('attempt', null);
+        $this->postJson($url, ['cardId' => $recognition->id])->assertOk()->assertJsonPath('attempt.id', $first->json('attempt.id'));
         $this->postJson($url, ['cardId' => Card::factory()->create()->id])->assertNotFound();
         $this->postJson($url, ['cardId' => 'invalid'])->assertUnprocessable();
         $this->assertDatabaseCount('cloze_pilot_attempts', 1);

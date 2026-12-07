@@ -5,6 +5,7 @@ namespace App\Domain\Study\ClozePilot;
 use App\Domain\Flashcards\Models\Card;
 use App\Domain\Study\Support\StudyPileQueue;
 use Illuminate\Database\Eloquent\Builder;
+use LogicException;
 
 final class ClozeSourceAvailability
 {
@@ -22,6 +23,6 @@ final class ClozeSourceAvailability
             return (bool) $card->getAttribute('cloze_source_active');
         }
 
-        return Card::query()->whereKey($card->id)->whereRaw(StudyPileQueue::eligibilitySql())->exists();
+        throw new LogicException('Load source availability with ClozeSourceAvailability::select before evaluating cards.');
     }
 }

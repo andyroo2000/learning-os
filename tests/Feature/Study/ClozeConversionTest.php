@@ -8,6 +8,7 @@ use App\Domain\Flashcards\Models\Card;
 use App\Domain\Flashcards\Models\Deck;
 use App\Domain\Media\Models\MediaAsset;
 use App\Domain\Reviews\Models\CardReviewEvent;
+use App\Domain\Study\ClozePilot\ClozePilotCards;
 use App\Domain\Study\ClozePilot\ClozePilotEligibility;
 use App\Domain\Study\ClozePilot\ClozePilotTarget;
 use App\Domain\Study\Models\StudyPile;
@@ -28,6 +29,9 @@ class ClozeConversionTest extends TestCase
         ['anchor' => $anchor, 'meaning' => $meaning, 'duplicate' => $duplicate, 'input' => $input] = $this->fixture();
         $id = (string) Str::ulid();
         $before = $anchor->getRawOriginal();
+        $preview = $this->putJson($this->url($id), ['definition' => $input, 'sameSenseConfirmed' => true])->assertOk();
+        $this->assertSame($anchor->fresh()->due_at->toJSON(), collect($preview->json('plan.cards'))->firstWhere('id', $anchor->id)['dueAt']);
+        $input['contexts'] = array_reverse($input['contexts']);
         $this->putJson($this->url($id), ['definition' => $input, 'sameSenseConfirmed' => true])->assertOk();
         $this->assertNull($anchor->fresh()->cloze_pilot_target_id);
         $this->assertDatabaseCount('cloze_pilot_targets', 0);
@@ -88,14 +92,14 @@ class ClozeConversionTest extends TestCase
         $this->putJson($this->url($id), ['definition' => $input, 'sameSenseConfirmed' => true])->assertOk();
         $this->postJson($this->url($id).'/apply')->assertOk();
         $target = ClozePilotTarget::findOrFail(strtolower($input['targetId']));
-        $this->assertNull(ClozePilotEligibility::availableAt($anchor->fresh(), $target));
+        $this->assertNull(ClozePilotEligibility::availableAt(ClozePilotCards::forTarget($target)->firstWhere('id', $anchor->id), $target));
         $this->assertFalse($pile->fresh()->is_active);
         $this->assertFalse($chapter->fresh()->is_active);
         $pile->is_active = true;
         $pile->saveOrFail();
         $chapter->is_active = true;
         $chapter->saveOrFail();
-        $this->assertSame($anchor->fresh()->introduction_available_at->toJSON(), ClozePilotEligibility::availableAt($anchor->fresh(), $target)->toJSON());
+        $this->assertSame($anchor->fresh()->introduction_available_at->toJSON(), ClozePilotEligibility::availableAt(ClozePilotCards::forTarget($target)->firstWhere('id', $anchor->id), $target)->toJSON());
     }
 
     public function test_partial_learning_paths_are_rejected_and_complete_paths_preserve_manual_suspension(): void
@@ -124,6 +128,34 @@ class ClozeConversionTest extends TestCase
         $this->putJson($this->url($id), ['definition' => $input, 'sameSenseConfirmed' => true])->assertUnprocessable();
         $this->assertDatabaseCount('cloze_pilot_targets', 0);
         $this->assertDatabaseCount('cloze_pilot_contexts', 0);
+    }
+
+    public function test_retry_after_target_deletion_returns_an_explicit_conflict(): void
+    {
+        ['input' => $input] = $this->fixture();
+        $id = (string) Str::ulid();
+        $this->putJson($this->url($id), ['definition' => $input, 'sameSenseConfirmed' => true])->assertOk();
+        $this->postJson($this->url($id).'/apply')->assertOk();
+        ClozePilotTarget::findOrFail(strtolower($input['targetId']))->delete();
+        $this->postJson($this->url($id).'/apply')->assertConflict()->assertJsonPath('reason', 'conversion_target_deleted');
+        $this->assertDatabaseCount('cloze_pilot_targets', 0);
+    }
+
+    public function test_policy_round_trip_preserves_duplicate_retirement_and_rejects_reclassification(): void
+    {
+        ['meaning' => $meaning, 'duplicate' => $duplicate, 'input' => $input] = $this->fixture();
+        $id = (string) Str::ulid();
+        $this->putJson($this->url($id), ['definition' => $input, 'sameSenseConfirmed' => true])->assertOk();
+        $result = $this->postJson($this->url($id).'/apply')->assertOk();
+        $policy = $result->json('target.policy');
+        $policy['separationHours'] = 48;
+        $url = '/api/study/cloze-pilot/'.$input['targetId'].'/policy';
+        $this->putJson($url, ['expectedVersion' => 0, 'settings' => $policy])->assertOk();
+        $this->putJson($url, ['expectedVersion' => 1, 'settings' => ['roles' => []]])->assertOk();
+        $target = ClozePilotTarget::findOrFail(strtolower($input['targetId']));
+        $this->assertSame('duplicate_production', $target->policy_settings['roles'][$duplicate->id]);
+        $this->putJson($url, ['expectedVersion' => 2, 'settings' => ['roles' => [$duplicate->id => 'meaning']]])->assertUnprocessable();
+        $this->putJson($url, ['expectedVersion' => 2, 'settings' => ['roles' => [$meaning->id => 'duplicate_production']]])->assertUnprocessable();
     }
 
     private function url(string $id): string

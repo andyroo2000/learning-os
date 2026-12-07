@@ -16,7 +16,12 @@ final class ApplyClozeConversion
     public function handle(ClozeConversionPlan $plan): ClozePilotTarget
     {
         if ($plan->applied_at !== null) {
-            return ClozePilotTarget::query()->where('user_id', $plan->user_id)->findOrFail($plan->target_id);
+            $target = ClozePilotTarget::query()->where('user_id', $plan->user_id)->find($plan->target_id);
+            if ($target === null) {
+                throw new ClozePilotConflict('conversion_target_deleted', 'The converted word was deleted. This preview cannot be applied again.');
+            }
+
+            return $target;
         }
         $data = $plan->input;
         $cards = ClozeConversionCards::load($plan->user_id, $data);

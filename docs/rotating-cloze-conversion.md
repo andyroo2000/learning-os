@@ -11,3 +11,5 @@ Only explicitly selected duplicate production cards are retired by the new targe
 Publishing or re-enabling an identical sentence twice is rejected so duplicate contexts cannot manufacture readiness diversity. Draft copying itself remains allowed; repair or replace an existing context before publication.
 
 This API is a prerequisite for the conversion UI and the Quartet migration. Native/offline capability and unified queue integration must be delivered before applying the full learner migration. No feature flag is introduced.
+
+Preview timestamps use UTC ISO-8601. Context input order has no semantic meaning and is normalized by identity before hashing. Full raw card snapshots intentionally make application conservative: even unrelated touches require a new preview, so the user never applies an audit against a changed card. This can cause extra previews but does not discard updates. Retrying an applied plan after target deletion returns `conversion_target_deleted` and cannot recreate it. Learning-settings round trips retain internal duplicate-production roles; omitting the role map entries cannot silently restore duplicate schedules.

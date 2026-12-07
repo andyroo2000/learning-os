@@ -20,15 +20,16 @@ final class ClozeConversionCards
                 throw ValidationException::withMessages(['cards' => 'Choose unconverted cards matching their selected review roles.']);
             }
         }
-        self::assertCompletePaths($cards);
+        self::assertCompletePaths($cards, $userId);
 
         return $cards;
     }
 
-    private static function assertCompletePaths(Collection $cards): void
+    private static function assertCompletePaths(Collection $cards, int $userId): void
     {
         $groups = $cards->pluck('variant_group_id')->filter()->unique()->values();
-        $outside = Card::query()->whereIn('variant_group_id', $groups)->whereNotIn('id', $cards->keys())->exists();
+        // Membership writers take the same owner lock before inserting or moving cards.
+        $outside = Card::query()->ownedByActiveDeck($userId)->whereIn('variant_group_id', $groups)->whereNotIn('cards.id', $cards->keys())->exists();
         if ($outside) {
             throw ValidationException::withMessages(['cards' => 'Include every card from each existing learning path so its remaining stages are not stranded.']);
         }

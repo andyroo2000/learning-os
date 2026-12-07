@@ -34,6 +34,7 @@ final class ClozeConversionInput
         $data['contexts'] = array_map(fn (array $context): array => [
             'id' => strtolower($context['id']), 'content' => ClozeContextContent::publish($context['content']),
         ], $data['contexts']);
+        usort($data['contexts'], fn (array $left, array $right): int => strcmp($left['id'], $right['id']));
         ClozeContextUniqueness::assertInputs($data['contexts']);
 
         return $data;

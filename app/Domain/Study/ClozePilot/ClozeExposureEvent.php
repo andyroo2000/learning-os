@@ -21,7 +21,7 @@ final class ClozeExposureEvent
             'kind' => $kind, 'occurred_at' => $attempt->exposed_at->format('Y-m-d H:i:s.v'),
             'separation_until' => $attempt->separation_until->format('Y-m-d H:i:s.v'),
             'study_time_zone' => $attempt->study_time_zone, 'practice' => $attempt->practice || $attempt->primed,
-            'created_at' => now()->format('Y-m-d H:i:s.v'),
+            'created_at' => $attempt->exposed_at->format('Y-m-d H:i:s.v'),
         ]);
     }
 }

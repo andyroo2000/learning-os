@@ -31,8 +31,8 @@ final class ClozeExposure
     {
         $attempt->study_time_zone ??= $target->time_zone;
         $attempt->exposed_at = now();
-        $nextDay = now()->setTimezone($attempt->study_time_zone)->addDay()->startOfDay()->utc();
-        $elapsed = now()->addHours(ClozePolicySettings::forTarget($target)['separationHours']);
+        $nextDay = $attempt->exposed_at->copy()->setTimezone($attempt->study_time_zone)->addDay()->startOfDay()->utc();
+        $elapsed = $attempt->exposed_at->copy()->addHours(ClozePolicySettings::forTarget($target)['separationHours']);
         $attempt->separation_until = $elapsed->max($nextDay);
         ClozeExposureEvent::append($attempt, $kind);
     }

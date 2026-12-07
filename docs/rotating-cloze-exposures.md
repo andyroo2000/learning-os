@@ -9,3 +9,5 @@ Preview/audio activities mark exposure and prime pending reviews without advanci
 This is the server-side foundation. Web/native callers must record actual target-bearing displays and audio playback; fetching/prefetching does not count. These endpoints use server time and do not yet accept backdated offline events. Offline chronology reconciliation and client wiring are separate dependent slices, before the Quartet migration.
 
 Attempt prompt, prior-family-exposure and separation timestamps now retain milliseconds, matching actual exposure events. This prevents PostgreSQL second rounding from placing a prompt after a subsequent preview within the same second.
+
+Target-only editor/label previews intentionally omit contextId: they expose the word, but do not represent a particular sentence or qualifying recall. For voluntary production practice, omitting contextId selects the first enabled context by ID without consuming the scheduled rotation; callers can explicitly select another context.

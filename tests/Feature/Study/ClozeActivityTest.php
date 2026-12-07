@@ -126,6 +126,35 @@ class ClozeActivityTest extends TestCase
         $this->assertNotSame($id, $this->beginPilot($target->id)['id']);
     }
 
+    public function test_backfill_preserves_only_the_known_latest_exposure(): void
+    {
+        ['target' => $target] = $this->pilot();
+        $attempt = $this->beginPilot($target->id);
+        $this->actOnPilot($target->id, $attempt['id'], 'reveal')->assertOk();
+        $migration = require database_path('migrations/2026_12_07_010000_create_cloze_exposure_events.php');
+        $migration->down();
+        $migration->up();
+        $this->assertDatabaseCount('cloze_exposure_events', 1);
+        $event = DB::table('cloze_exposure_events')->first();
+        $this->assertSame('legacy', $event->kind);
+        $this->assertSame($attempt['id'], $event->attempt_id);
+        $this->assertSame(ClozePilotAttempt::findOrFail($attempt['id'])->exposed_at->toJSON(), Carbon::parse($event->occurred_at, 'UTC')->toJSON());
+    }
+
+    public function test_invalid_context_choices_and_foreign_targets_record_nothing(): void
+    {
+        ['target' => $target, 'production' => $card, 'recognition' => $sibling, 'definition' => $definition] = $this->pilot();
+        $context = $definition['contexts'][0]['id'];
+        $url = $this->url($target->id, strtolower((string) Str::ulid()));
+        $this->postJson($url, ['kind' => 'practice', 'cardId' => $sibling->id, 'contextId' => $context])->assertNotFound();
+        DB::table('cloze_pilot_contexts')->where('id', $context)->update(['disabled_at' => now()]);
+        $this->postJson($url, ['kind' => 'practice', 'cardId' => $card->id, 'contextId' => $context])->assertNotFound();
+        $this->postJson($url, ['kind' => 'practice', 'contextId' => (string) Str::ulid()])->assertNotFound();
+        $this->actingAs(User::factory()->create());
+        $this->postJson($url, ['kind' => 'preview'])->assertNotFound();
+        $this->assertDatabaseCount('cloze_exposure_events', 0);
+    }
+
     private function url(string $target, string $activity): string
     {
         return '/api/study/cloze-pilot/'.$target.'/activities/'.$activity;

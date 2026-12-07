@@ -74,6 +74,9 @@ final class ClozeExposureHistory
 
     public function previous(ClozePilotAttempt $attempt): ?Carbon
     {
+        if ($attempt->shown_at === null) {
+            return null;
+        }
         for ($index = $this->after($attempt->shown_at->getTimestampMs()) - 1; $index >= 0; $index--) {
             $entry = $this->ordered[$index];
             if ($entry['event']->attempt_id !== $attempt->id) {

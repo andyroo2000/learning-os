@@ -40,6 +40,7 @@ return new class extends Migration
         Schema::dropIfExists('cloze_offline_receipts');
         Schema::table('cloze_pilot_attempts', function (Blueprint $table): void {
             $table->dropForeign(['offline_lease_id']);
+            $table->dropIndex(['offline_lease_id']);
             $table->dropColumn(['offline_lease_id', 'offline_input', 'reconciled_review']);
         });
         Schema::dropIfExists('cloze_offline_leases');

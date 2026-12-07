@@ -31,5 +31,7 @@ class ClozeExposureHistoryTest extends TestCase
         $this->assertTrue($history->primes($attempt));
         $attempt->reviewed_at = null;
         $this->assertFalse($history->primes($attempt));
+        $attempt->shown_at = null;
+        $this->assertNull($history->previous($attempt));
     }
 }

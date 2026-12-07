@@ -25,7 +25,8 @@ final class ReconcileClozeExposures
             return [];
         }
         $this->refreshCaps($target, $attempts, $reviews);
-        $cards = ClozePilotCards::forTarget($target, true);
+        $affected = $attempts->only($changed)->pluck('card_id')->push($target->production_card_id)->unique();
+        $cards = ClozePilotCards::forTarget($target, true)->whereIn('id', $affected)->values();
         $cards->load('deck');
         // Include ordinary reviews made while a target was disabled, preserving their chronology too.
         $allReviews = CardReviewEvent::query()->whereIn('card_id', $cards->modelKeys())

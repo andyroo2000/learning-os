@@ -43,6 +43,7 @@ final class ReplayClozeCardReviews
 
     private function persist(Card $card, CardReviewEvent $review, array $event, ?ClozePilotAttempt $attempt): void
     {
+        // Ordinary reviews have no cloze attempt and always qualify; only a known cloze attempt can be invalidated.
         if (! $event['qualifies']) {
             // Preserve the original canonical snapshots on the attempt before emitting the tombstone.
             $attempt->reconciled_review = $review->getAttributes();

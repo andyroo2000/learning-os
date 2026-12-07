@@ -11,7 +11,7 @@
 - `shownAt`, optional `revealedAt`, and paired `reviewedAt`/`rating`.
 - `timeZone`: the IANA timezone at the exposure.
 
-Times must have explicit offsets and fall in chronological order within the prepared window (at most 30 seconds ahead of server time). Later upload is allowed. Acknowledged prompt identity and non-null phases cannot change. Each additional phase uses a fresh receipt ID. Retries reproduce the receipt, without extending exposure or adding sync entries. Passive previews/audio cannot carry a reveal or rating.
+Times must have explicit offsets and fall in chronological order within the prepared window (at most 30 seconds ahead of server time). Later upload is allowed, provided each event was timestamped inside that five-day window. Acknowledged prompt identity and supplied non-null phases cannot change. A delayed earlier phase is accepted as a prefix and never clears already acknowledged phases. Each additional phase uses a fresh receipt ID. Retries reproduce the receipt, without extending exposure or adding sync entries. Passive previews/audio cannot carry a reveal or rating.
 
 The server appends each previously unacknowledged exposure phase at its actual time. Late exposures can reclassify an existing canonical review as primed practice. The original canonical snapshots remain on the attempt for audit; the sync feed gets a review tombstone and updated later review/card states. Replay preserves manual state changes between reviews and afterward, including suspension, reset, and due changes. Undo continues to retain exposure history.
 
@@ -20,3 +20,5 @@ An eligible chronological offline grade uses the canonical review action, FSRS, 
 Conflicting grades are retained as practice with an explicit reason: primed, stale content, changed policy/rotation, concurrent review, manual schedule change, unavailable/not due, or missing new-card reservation. This slice intentionally does not introduce new cards offline; shared daily-budget reservations are a separate queue integration. It conservatively treats overlapping-device review histories as practice rather than guessing the order of manual mutations.
 
 Clients must process the canonical sync feed after acknowledgement, including tombstones. A stored receipt is an acknowledgement of that upload, not a permanent guarantee that later-arriving exposure will leave its review valid. The response lists newly invalidated review IDs. Account changes must isolate prepared bundles and outboxes. Client persistence, audio hooks, and native integration are subsequent slices; there is no feature flag.
+
+Lease and receipt retention is deliberately conservative during client rollout: neither is automatically deleted yet, preserving retry identity for long-offline clients. Add bounded cleanup only after the client maximum outbox retry age and recovery UI ship together; deleting a lease must never silently discard pending work.

@@ -39,7 +39,7 @@ final class ClozeScheduleTransition
 
     public static function manualChanges(array $expected, array $actual): array
     {
-        return array_filter($actual, fn ($value, string $key): bool => $value != ($expected[$key] ?? null), ARRAY_FILTER_USE_BOTH);
+        return array_filter($actual, fn ($value, string $key): bool => ! ClozeScheduleValue::same($value, $expected[$key] ?? null), ARRAY_FILTER_USE_BOTH);
     }
 
     private static function introducedAt(array $before, Carbon $at): ?string

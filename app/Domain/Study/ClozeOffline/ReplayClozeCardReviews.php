@@ -24,7 +24,7 @@ final class ReplayClozeCardReviews
             $event = $result['events'][$review->id];
             $this->persist($card, $review, $event, $attempts->get($review->id));
         }
-        if (CardReviewStateSnapshot::beforeReview($card) != $result['state']) {
+        if (! ClozeScheduleValue::same(CardReviewStateSnapshot::beforeReview($card), $result['state'])) {
             CardReviewStateRestorer::restore($card, $result['state']);
             $card->saveOrFail();
             $this->sync->card($card);

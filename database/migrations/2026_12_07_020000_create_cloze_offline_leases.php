@@ -19,6 +19,7 @@ return new class extends Migration
         });
         Schema::table('cloze_pilot_attempts', function (Blueprint $table): void {
             $table->foreignUlid('offline_lease_id')->nullable()->constrained('cloze_offline_leases')->nullOnDelete();
+            $table->index('offline_lease_id');
             $table->json('offline_input')->nullable();
             $table->json('reconciled_review')->nullable();
         });
@@ -26,6 +27,7 @@ return new class extends Migration
             $table->ulid('id')->primary();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->foreignUlid('lease_id')->constrained('cloze_offline_leases')->cascadeOnDelete();
+            $table->index('lease_id');
             $table->string('input_hash', 64);
             $table->json('input');
             $table->json('outcome');

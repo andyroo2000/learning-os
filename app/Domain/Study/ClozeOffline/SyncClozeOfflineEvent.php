@@ -4,9 +4,9 @@ namespace App\Domain\Study\ClozeOffline;
 
 use App\Domain\Study\ClozePilot\ClozePilotAttempt;
 use App\Domain\Study\ClozePilot\ClozePilotCards;
+use App\Domain\Study\ClozePilot\ClozePilotConflict;
 use App\Domain\Study\ClozePilot\ClozePilotTarget;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 
 final class SyncClozeOfflineEvent
 {
@@ -16,6 +16,9 @@ final class SyncClozeOfflineEvent
     public function handle(ClozeOfflineLease $lease, ClozePilotTarget $target, array $input): array
     {
         abort_unless($lease->target_id === $target->id && $lease->user_id === $target->user_id, 404);
+        if (($lease->snapshot['version'] ?? null) !== 1) {
+            throw new ClozePilotConflict('offline_bundle_version', 'Prepare a new offline bundle with this app version.');
+        }
         $input = ClozeOfflineInput::validate($input);
         $existing = ClozeOfflineReceiptIdentity::existing($lease, $input);
         if ($existing !== null) {
@@ -26,17 +29,22 @@ final class SyncClozeOfflineEvent
         abort_unless($cards->has($input['cardId']), 404);
         $attempt = ClozeOfflineAttempt::prepare($lease, $input);
         $alreadyGraded = $attempt->reviewed_at !== null;
-        $this->applyInput($attempt, $input);
-        RecordOfflineClozeExposure::handle($attempt, $target, $input);
+        $effective = ClozeOfflineAttempt::mergePhases($attempt, $input);
+        $this->applyInput($attempt, $effective);
+        RecordOfflineClozeExposure::handle($attempt, $target, $effective);
         $attempt->saveOrFail();
-        $invalidated = $this->reconcile->handle($target);
+        $history = ClozeReconciliationHistory::load($target);
+        $invalidated = $this->reconcile->handle($target, $history);
         $attempt->refresh();
         $reason = null;
         if ($attempt->reviewed_at !== null && ! $alreadyGraded) {
-            $this->applyHistory($attempt, $target);
+            $this->applyHistory($attempt, $history);
             $reason = $this->grade->handle($lease, $target, $cards->get($input['cardId'])->fresh(), $attempt);
         }
-        $invalidated = array_values(array_unique([...$invalidated, ...$this->reconcile->handle($target)]));
+        $history->attempts->put($attempt->id, $attempt);
+        if ($attempt->practice) {
+            $invalidated = array_values(array_unique([...$invalidated, ...$this->reconcile->handle($target, $history)]));
+        }
         $attempt->refresh();
         $outcome = ['attemptId' => $attempt->id, 'status' => $attempt->status, 'reason' => $reason,
             'invalidatedReviewIds' => $invalidated];
@@ -60,11 +68,9 @@ final class SyncClozeOfflineEvent
         }
     }
 
-    private function applyHistory(ClozePilotAttempt $attempt, ClozePilotTarget $target): void
+    private function applyHistory(ClozePilotAttempt $attempt, ClozeReconciliationHistory $history): void
     {
-        $history = new ClozeExposureHistory(DB::table('cloze_exposure_events')->where('target_id', $target->id)->get(),
-            ClozePilotAttempt::query()->where('target_id', $target->id)->get()->keyBy('id'));
-        $attempt->primed = $history->primes($attempt);
-        $attempt->previous_family_exposed_at = $history->previous($attempt);
+        $attempt->primed = $history->exposures->primes($attempt);
+        $attempt->previous_family_exposed_at = $history->exposures->previous($attempt);
     }
 }

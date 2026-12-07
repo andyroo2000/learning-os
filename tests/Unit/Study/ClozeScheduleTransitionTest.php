@@ -8,6 +8,15 @@ use PHPUnit\Framework\TestCase;
 
 class ClozeScheduleTransitionTest extends TestCase
 {
+    public function test_manual_drift_ignores_key_order_but_preserves_scalar_types(): void
+    {
+        $before = ['scheduler_state' => ['reps' => 1, 'difficulty' => 2.5]];
+        $ordered = ['scheduler_state' => ['difficulty' => 2.5, 'reps' => 1]];
+        $this->assertSame([], ClozeScheduleTransition::manualChanges($before, $ordered));
+        $changed = ['scheduler_state' => ['reps' => '1', 'difficulty' => 2.5]];
+        $this->assertSame($changed, ClozeScheduleTransition::manualChanges($before, $changed));
+    }
+
     public function test_replay_preserves_manual_due_changes_without_restoring_a_primed_schedule(): void
     {
         $before = ['study_status' => 'new', 'new_queue_position' => 5, 'scheduler_state' => null,

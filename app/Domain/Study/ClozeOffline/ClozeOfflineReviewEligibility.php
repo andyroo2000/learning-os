@@ -15,13 +15,17 @@ final class ClozeOfflineReviewEligibility
     public static function reason(ClozeOfflineLease $lease, ClozePilotTarget $target, Card $card, ClozePilotAttempt $attempt): ?string
     {
         $prepared = collect($lease->snapshot['cards'])->firstWhere('id', $card->id);
-        if ($prepared['contentRevision'] !== $card->content_revision || ! self::validContext($attempt)) {
+        $availability = collect($lease->snapshot['target']['cards'] ?? [])->firstWhere('id', $card->id);
+        if ($prepared === null || $availability === null) {
+            return 'stale_bundle';
+        }
+        if (! self::validContent($prepared, $card, $attempt)) {
             return 'stale_content';
         }
         if ($lease->snapshot['target']['policyVersion'] !== $target->policy_version) {
             return 'policy_changed';
         }
-        $available = collect($lease->snapshot['target']['cards'])->firstWhere('id', $card->id)['availableAt'];
+        $available = $availability['availableAt'];
         if ($available === null || Carbon::parse($available)->gt($attempt->shown_at)) {
             return 'not_available';
         }
@@ -33,6 +37,11 @@ final class ClozeOfflineReviewEligibility
         }
 
         return self::scheduleReason($lease, $card, $attempt, $prepared['schedule']);
+    }
+
+    private static function validContent(array $prepared, Card $card, ClozePilotAttempt $attempt): bool
+    {
+        return $prepared['contentRevision'] === $card->content_revision && self::validContext($attempt);
     }
 
     private static function validContext(ClozePilotAttempt $attempt): bool
@@ -54,7 +63,7 @@ final class ClozeOfflineReviewEligibility
             return 'concurrent_review';
         }
         foreach ($reviews as $review) {
-            if ($review->reviewed_at->gte($attempt->shown_at) || $review->card_state_before != $expected) {
+            if ($review->reviewed_at->gte($attempt->shown_at) || ! ClozeScheduleValue::same($review->card_state_before, $expected)) {
                 return 'concurrent_review';
             }
             $expected = ClozeScheduleTransition::recordedAfter($expected, $review->scheduler_state_after, $review->rating->value, $review->reviewed_at);
@@ -65,7 +74,7 @@ final class ClozeOfflineReviewEligibility
 
     private static function currentScheduleReason(Card $card, ClozePilotAttempt $attempt, array $expected): ?string
     {
-        if (CardReviewStateSnapshot::beforeReview($card) != $expected) {
+        if (! ClozeScheduleValue::same(CardReviewStateSnapshot::beforeReview($card), $expected)) {
             return 'manual_state_changed';
         }
         if ($expected['study_status'] === 'new') {

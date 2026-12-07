@@ -4,6 +4,7 @@ namespace Tests\Feature\Study;
 
 use App\Domain\Flashcards\Enums\CardStudyStatus;
 use App\Domain\Reviews\Support\CardReviewStateSnapshot;
+use App\Domain\Study\ClozeOffline\ClozeOfflineLease;
 use App\Domain\Study\ClozePilot\ClozePilotAttempt;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -103,6 +104,52 @@ class ClozeOfflineSyncTest extends TestCase
         $this->postJson($fixture['url'], [...$input, 'shownAt' => 'tomorrow'])->assertUnprocessable();
         $this->assertDatabaseCount('cloze_exposure_events', 0);
         $this->assertDatabaseCount('cloze_offline_receipts', 0);
+    }
+
+    public function test_earlier_phase_arriving_late_is_an_idempotent_prefix(): void
+    {
+        $fixture = $this->prepared();
+        $prompt = $this->event($fixture, 'review');
+        $this->travel(2)->seconds();
+        $grade = [...$prompt, 'id' => $this->id(), 'revealedAt' => now()->toJSON(), 'reviewedAt' => now()->toJSON(), 'rating' => 'good'];
+        $this->postJson($fixture['url'], $grade)->assertOk()->assertJsonPath('outcome.status', 'graded');
+        $before = CardReviewStateSnapshot::beforeReview($fixture['production']->fresh());
+        $this->postJson($fixture['url'], $prompt)->assertOk()->assertJsonPath('outcome.status', 'graded');
+        $this->assertSame($before, CardReviewStateSnapshot::beforeReview($fixture['production']->fresh()));
+        $this->assertDatabaseCount('card_review_events', 1);
+        $this->assertDatabaseCount('cloze_exposure_events', 3);
+    }
+
+    public function test_unknown_bundle_version_and_missing_card_fail_without_writes(): void
+    {
+        $fixture = $this->prepared();
+        $lease = ClozeOfflineLease::findOrFail($fixture['lease']['id']);
+        $original = $lease->snapshot;
+        $lease->snapshot = [...$original, 'version' => 2];
+        $lease->saveOrFail();
+        $input = $this->event($fixture, 'preview');
+        $this->postJson($fixture['url'], $input)->assertConflict();
+        $lease->snapshot = [...$original, 'cards' => []];
+        $lease->saveOrFail();
+        $this->postJson($fixture['url'], $input)->assertNotFound();
+        $this->assertDatabaseCount('cloze_exposure_events', 0);
+        $this->assertDatabaseCount('cloze_offline_receipts', 0);
+    }
+
+    public function test_sync_loads_full_exposure_history_only_once(): void
+    {
+        $fixture = $this->prepared();
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        try {
+            $this->postJson($fixture['url'], $this->event($fixture, 'preview'))->assertOk();
+            $queries = DB::getQueryLog();
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+        $historyReads = array_filter($queries, fn (array $query): bool => str_starts_with($query['query'], 'select * from "cloze_exposure_events"'));
+        $this->assertCount(1, $historyReads);
     }
 
     private function prepared(): array

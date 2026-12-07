@@ -3,26 +3,22 @@
 namespace App\Domain\Study\ClozeOffline;
 
 use App\Domain\Reviews\Models\CardReviewEvent;
-use App\Domain\Study\ClozePilot\ClozePilotAttempt;
 use App\Domain\Study\ClozePilot\ClozePilotCards;
 use App\Domain\Study\ClozePilot\ClozePilotContext;
 use App\Domain\Study\ClozePilot\ClozePilotTarget;
 use App\Domain\Study\ClozePilot\ClozePolicyEvidence;
 use App\Domain\Study\ClozePilot\RefreshClozePolicy;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 
 final class ReconcileClozeExposures
 {
     public function __construct(private readonly ReplayClozeCardReviews $replay, private readonly RefreshClozePolicy $policy) {}
 
-    public function handle(ClozePilotTarget $target): array
+    public function handle(ClozePilotTarget $target, ClozeReconciliationHistory $history): array
     {
-        $attempts = ClozePilotAttempt::query()->where('target_id', $target->id)->orderBy('reviewed_at')->orderBy('id')->get()->keyBy('id');
-        $ledger = DB::table('cloze_exposure_events')->where('target_id', $target->id)->get();
-        $history = new ClozeExposureHistory($ledger, $attempts);
-        $reviews = CardReviewEvent::query()->whereIn('id', $attempts->keys())->orderBy('reviewed_at')->orderBy('id')->get()->keyBy('id');
-        $changed = $this->reclassify($attempts, $reviews, $history);
+        $attempts = $history->attempts;
+        $reviews = $history->reviews;
+        $changed = $this->reclassify($attempts, $reviews, $history->exposures);
         if ($changed === []) {
             $this->policy->handle($target);
 
@@ -37,6 +33,9 @@ final class ReconcileClozeExposures
         foreach ($cards as $card) {
             $cardReviews = $allReviews->where('card_id', $card->id)->values();
             $this->replay->handle($card, $cardReviews, $attempts);
+        }
+        foreach ($changed as $id) {
+            $reviews->forget($id);
         }
         $this->policy->handle($target);
 

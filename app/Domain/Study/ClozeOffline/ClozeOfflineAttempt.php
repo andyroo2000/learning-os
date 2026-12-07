@@ -37,6 +37,15 @@ final class ClozeOfflineAttempt
         return $attempt;
     }
 
+    public static function mergePhases(ClozePilotAttempt $attempt, array $input): array
+    {
+        foreach (['revealedAt', 'reviewedAt', 'rating'] as $field) {
+            $input[$field] ??= $attempt->offline_input[$field] ?? null;
+        }
+
+        return $input;
+    }
+
     private static function context(array $snapshot, array $input): ?array
     {
         if ($input['contextId'] === null) {
@@ -64,7 +73,8 @@ final class ClozeOfflineAttempt
         $frozen = array_intersect_key($previous, array_flip($fixed));
         $acknowledged = array_filter(array_intersect_key($previous, array_flip(['revealedAt', 'reviewedAt', 'rating'])),
             fn ($value): bool => $value !== null);
-        foreach ([...$frozen, ...$acknowledged] as $field => $value) {
+        $supplied = array_filter($acknowledged, fn ($value, string $field): bool => $input[$field] !== null, ARRAY_FILTER_USE_BOTH);
+        foreach ([...$frozen, ...$supplied] as $field => $value) {
             if ($value !== $input[$field]) {
                 throw new ClozePilotConflict('offline_attempt_changed', 'A frozen prompt or acknowledged reveal or grade cannot change.');
             }

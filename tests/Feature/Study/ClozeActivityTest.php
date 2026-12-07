@@ -29,6 +29,9 @@ class ClozeActivityTest extends TestCase
         $this->postJson($url, $input)->assertOk()->assertJsonPath('attempt.practice', true);
         $this->actOnPilot($target->id, $id, 'reveal')->assertOk();
         $this->actOnPilot($target->id, $id, 'good')->assertOk()->assertJsonPath('attempt.status', 'practice');
+        $events = DB::table('cloze_exposure_events')->count();
+        $this->postJson($url, $input)->assertOk()->assertJsonPath('attempt.status', 'practice');
+        $this->assertDatabaseCount('cloze_exposure_events', $events);
         $this->assertSame($before, $recognition->fresh()->getRawOriginal());
         $this->assertSame($rotation, $target->fresh()->remaining_context_ids);
         $this->assertDatabaseCount('card_review_events', 0);
@@ -51,6 +54,7 @@ class ClozeActivityTest extends TestCase
         $this->assertDatabaseCount('cloze_exposure_events', 1);
         $this->assertEquals($before, DB::table('cloze_exposure_events')->first());
         $this->assertSame('audio', $before->kind);
+        $this->assertSame([], ClozePilotAttempt::findOrFail($id)->card_snapshot);
         $this->postJson($url, [...$input, 'kind' => 'preview'])->assertConflict();
         $this->actingAs(User::factory()->create());
         $this->postJson($url, $input)->assertNotFound();

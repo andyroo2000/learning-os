@@ -63,7 +63,7 @@ final class BeginClozeActivity
         $attempt = new ClozePilotAttempt;
         $attempt->forceFill(['id' => $activity['id'], 'target_id' => $target->id, 'card_id' => $card->id,
             'context_id' => $context?->id, 'context_revision' => $context?->revision, 'evidence_version' => $context?->evidence_version,
-            'card_snapshot' => ClozeAttemptPresentation::snapshot($card, $context),
+            'card_snapshot' => $kind === 'practice' ? ClozeAttemptPresentation::snapshot($card, $context) : [],
             'state_fingerprint' => ClozePilotAttempt::fingerprint($card),
             'status' => $kind === 'practice' ? 'started' : 'preview', 'practice' => true]);
         ClozeExposure::begin($attempt, $target, $card, $kind);

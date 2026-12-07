@@ -123,7 +123,10 @@ class Card extends Model
     }
 
     /**
+     * Legacy progression gates apply to both ordinary and explicitly eligible rotating cards.
+     *
      * @param  Builder<static>  $query
+     * @param  list<string>  $rotatingCardIds  Owner-scoped snapshot IDs; omitted for unsupported clients.
      * @return Builder<static>
      */
     public function scopeWhereProgressionAvailable(Builder $query, array $rotatingCardIds = []): Builder

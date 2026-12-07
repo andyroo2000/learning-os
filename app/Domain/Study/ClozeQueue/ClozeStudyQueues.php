@@ -25,7 +25,10 @@ final class ClozeStudyQueues
         $now = $scope['now'] ?? now();
         $snapshot = ClozeQueueSnapshot::load($userId, $scope);
         $overview = $this->overviewFor($userId, $scope, $snapshot);
-        $query = $this->query($userId, $scope, $snapshot->ready($now)->modelKeys());
+        $statuses = $lessons ? ['new'] : ['learning', 'review', 'relearning'];
+        $settings = $lessons ? StudySettings::query()->where('user_id', $userId)->first() : null;
+        $accept = $lessons ? fn (Card $card) => ClozeNewCardEligibility::allows($card, $settings, $now) : null;
+        $query = $this->query($userId, $scope, $snapshot->ready($now, $statuses, $accept)->modelKeys());
         if (! $lessons) {
             $cards = $query->whereIn('cards.study_status', ['learning', 'review', 'relearning'])
                 ->where('cards.due_at', '<=', $now)->orderBy('cards.due_at')->orderBy('cards.id')->get();

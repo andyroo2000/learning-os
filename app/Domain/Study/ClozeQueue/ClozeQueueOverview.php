@@ -12,8 +12,10 @@ final class ClozeQueueOverview
     {
         $now = $input['now'];
         $settings = StudySettings::query()->where('user_id', $input['userId'])->first();
-        foreach ($snapshot->ready($now) as $card) {
-            self::addReady($overview, $card, $settings, $now);
+        $ready = $snapshot->ready($now, ['learning', 'review', 'relearning'])
+            ->concat($snapshot->ready($now, ['new'], fn (Card $card) => ClozeNewCardEligibility::allows($card, $settings, $now)));
+        foreach ($ready as $card) {
+            self::addReady($overview, $card);
         }
         foreach ($snapshot->cards as $card) {
             self::addTotals($overview, $card, $snapshot);
@@ -28,10 +30,10 @@ final class ClozeQueueOverview
         return $overview;
     }
 
-    private static function addReady(array &$overview, Card $card, ?StudySettings $settings, Carbon $now): void
+    private static function addReady(array &$overview, Card $card): void
     {
         if ($card->study_status->value === 'new') {
-            $overview['new_count'] += $card->new_queue_position !== null && self::laneEnabled($card, $settings, $now) ? 1 : 0;
+            $overview['new_count']++;
 
             return;
         }
@@ -60,19 +62,5 @@ final class ClozeQueueOverview
         }
 
         return $current === null || $next->lt(Carbon::parse($current)) ? $next->toJSON() : $current;
-    }
-
-    private static function laneEnabled(Card $card, ?StudySettings $settings, Carbon $now): bool
-    {
-        $priority = $card->priority_until?->gt($now) ?? false;
-        $policy = $priority ? $card->selection_policy?->value : 'standard';
-        if ($card->learn_soon || $policy === 'review_soon') {
-            return ($settings?->lesson_followup_lane_weight ?? StudySettings::DEFAULT_LESSON_FOLLOWUP_LANE_WEIGHT) > 0;
-        }
-        if ($policy === 'sprinkled') {
-            return ($settings?->wanikani_lane_weight ?? StudySettings::DEFAULT_WANIKANI_LANE_WEIGHT) > 0;
-        }
-
-        return ($settings?->standard_lane_weight ?? StudySettings::DEFAULT_STANDARD_LANE_WEIGHT) > 0;
     }
 }

@@ -33,9 +33,9 @@ final class ClozeQueueSnapshot
     }
 
     /** One sibling per family; future eligibility is evaluated against the caller's reserve horizon. */
-    public function ready(Carbon $through, array $statuses = []): Collection
+    public function ready(Carbon $through, array $statuses = [], ?callable $accept = null): Collection
     {
-        return $this->eligible($through, $statuses)->unique('cloze_pilot_target_id')->values();
+        return $this->eligible($through, $statuses)->filter($accept ?? fn () => true)->unique('cloze_pilot_target_id')->values();
     }
 
     public function eligible(Carbon $through, array $statuses = []): Collection

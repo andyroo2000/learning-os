@@ -6,9 +6,13 @@ use Illuminate\Support\Collection;
 
 final class BeginClozePilotAttempt
 {
-    public function handle(ClozePilotTarget $target): ?ClozePilotAttempt
+    public function handle(ClozePilotTarget $target, ?string $cardId = null): ?ClozePilotAttempt
     {
         $cards = ClozePilotCards::forTarget($target, true)->keyBy('id');
+        if ($cardId !== null) {
+            abort_unless($cards->has($cardId), 404);
+            $cards = $cards->only([$cardId])->keyBy('id');
+        }
         $pending = $this->resume($target, $cards);
         if ($pending !== null) {
             return $pending;
@@ -42,7 +46,7 @@ final class BeginClozePilotAttempt
     private function resume(ClozePilotTarget $target, Collection $cards): ?ClozePilotAttempt
     {
         $pending = ClozePilotAttempt::query()->where('target_id', $target->id)
-            ->whereNull('offline_lease_id')->whereIn('status', ['started', 'revealed'])->where('practice', false)->orderBy('id')->first();
+            ->whereIn('card_id', $cards->keys())->whereNull('offline_lease_id')->whereIn('status', ['started', 'revealed'])->where('practice', false)->orderBy('id')->first();
         if ($pending === null) {
             return null;
         }

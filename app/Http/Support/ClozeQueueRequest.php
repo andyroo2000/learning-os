@@ -10,6 +10,7 @@ final class ClozeQueueRequest
     {
         $capabilities = array_map('trim', explode(',', $request->header('X-ConvoLab-Review-Capabilities', '')));
 
+        // Offline v1 includes the frozen online attempt protocol and its card representation.
         return in_array('rotating_cloze_online_v1', $capabilities, true)
             || in_array('rotating_cloze_offline_v1', $capabilities, true);
     }

@@ -9,8 +9,6 @@ use App\Domain\Study\ClozePilot\ClozePilotCards;
 use App\Domain\Study\ClozePilot\ClozePilotConflict;
 use App\Domain\Study\ClozePilot\ClozePilotEligibility;
 use App\Domain\Study\ClozePilot\ClozePilotTarget;
-use App\Domain\Study\ClozeQueue\ClozeNewCardEligibility;
-use App\Domain\Study\Models\StudySettings;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
@@ -19,6 +17,7 @@ final class ReserveClozeIntroduction
     // Owner transaction precedes card locks. Reserving is not display or introduction.
     public function handle(ClozePilotTarget $target, ClozeOfflineLease $lease, array $input): ClozeIntroductionReservation
     {
+        $input['scope'] = ClozeLessonScopeInput::validate(array_key_exists('scope', $input) ? $input['scope'] : []);
         foreach (['id', 'cardId'] as $key) {
             abort_unless(is_string($input[$key] ?? null) && Str::isUlid(trim($input[$key])), 404);
             $input[$key] = strtolower(trim($input[$key]));
@@ -32,7 +31,7 @@ final class ReserveClozeIntroduction
 
             return $existing;
         }
-        $this->assertAvailable($target, $lease, $input['cardId']);
+        $this->assertAvailable($target, $lease, $input);
         if (ClozeIntroductionReservation::query()->where('lease_id', $lease->id)->where('card_id', $input['cardId'])->exists()) {
             throw new ClozePilotConflict('introduction_reserved', 'This prepared card already has an introduction reservation.');
         }
@@ -43,8 +42,9 @@ final class ReserveClozeIntroduction
         return $reservation;
     }
 
-    private function assertAvailable(ClozePilotTarget $target, ClozeOfflineLease $lease, string $cardId): void
+    private function assertAvailable(ClozePilotTarget $target, ClozeOfflineLease $lease, array $input): void
     {
+        $cardId = $input['cardId'];
         $prepared = collect($lease->snapshot['cards'])->firstWhere('id', $cardId);
         $card = ClozePilotCards::forTarget($target, true)->firstWhere('id', $cardId);
         abort_if($card === null || $prepared === null, 404);
@@ -52,7 +52,7 @@ final class ReserveClozeIntroduction
         if ($lease->expires_at->lt($now) || $lease->snapshot['target']['policyVersion'] !== $target->policy_version) {
             throw new ClozePilotConflict('introduction_bundle_stale', 'Prepare a current bundle before introducing this card.');
         }
-        if (! $this->newInBothStates($card, $prepared) || ! $this->queueAllows($card, $target, $now)) {
+        if (! $this->newInBothStates($card, $prepared) || ! $this->queueAllows($card, $target, $now, $input['scope'])) {
             throw new ClozePilotConflict('introduction_unavailable', 'This card is not available in the new-card queue.');
         }
     }
@@ -62,14 +62,13 @@ final class ReserveClozeIntroduction
         return $card->study_status === CardStudyStatus::New && $prepared['schedule']['study_status'] === 'new';
     }
 
-    private function queueAllows(Card $card, ClozePilotTarget $target, Carbon $now): bool
+    private function queueAllows(Card $card, ClozePilotTarget $target, Carbon $now, array $scope): bool
     {
         $available = ClozePilotEligibility::availableAt($card, $target);
         if ($available === null || $available->gt($now)) {
             return false;
         }
-        $settings = StudySettings::query()->where('user_id', $target->user_id)->first();
 
-        return ClozeNewCardEligibility::allows($card, $settings, $now);
+        return ClozeLessonAuthorization::allows($card, $target->user_id, $scope, $now);
     }
 }

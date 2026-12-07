@@ -22,7 +22,8 @@ class ClozeIntroductionController extends Controller
             $lease = ClozeOfflineLease::query()->where('user_id', $target->user_id)->where('target_id', $target->id)
                 ->findOrFail(strtolower(trim($leaseId)));
             $reservation = app(ReserveClozeIntroduction::class)->handle($target, $lease,
-                ['id' => strtolower(trim($reservationId)), 'cardId' => strtolower($request->validated('cardId'))]);
+                ['id' => strtolower(trim($reservationId)), 'cardId' => strtolower($request->validated('cardId')),
+                    'scope' => $request->validated('scope', [])]);
 
             return response()->json(['reservation' => ['id' => $reservation->id, 'cardId' => $reservation->card_id,
                 'leaseId' => $lease->id, 'reservedAt' => $reservation->reserved_at->toJSON(), 'expiresAt' => $lease->expires_at->toJSON()]]);

@@ -4,12 +4,15 @@ namespace App\Domain\Study\ClozePilot;
 
 use App\Domain\Flashcards\Enums\CardStudyStatus;
 use App\Domain\Flashcards\Models\Card;
+use App\Domain\Study\ClozeIntroduction\ClozeLessonAuthorization;
+use App\Domain\Study\ClozeIntroduction\ClozeLessonScopeInput;
 use Illuminate\Support\Collection;
 
 final class BeginClozePilotAttempt
 {
-    public function handle(ClozePilotTarget $target, ?string $cardId = null, bool $lesson = false): ?ClozePilotAttempt
+    public function handle(ClozePilotTarget $target, ?string $cardId = null, bool $lesson = false, array $scope = []): ?ClozePilotAttempt
     {
+        $scope = ClozeLessonScopeInput::validate($scope);
         abort_if($lesson && $cardId === null, 422, 'Choose a card for the introduction lesson.');
         $cards = ClozePilotCards::forTarget($target, true)->keyBy('id');
         if ($cardId !== null) {
@@ -23,6 +26,10 @@ final class BeginClozePilotAttempt
         $card = ClozePilotCards::due($target, $selection);
         if ($card === null) {
             return null;
+        }
+
+        if ($lesson && ! ClozeLessonAuthorization::allows($card, $target->user_id, $scope, now())) {
+            throw new ClozePilotConflict('introduction_unavailable', 'This card is not available in the selected new-card queue.');
         }
 
         return $this->create($target, $card, $lesson);

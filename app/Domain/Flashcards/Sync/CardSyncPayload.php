@@ -22,7 +22,7 @@ final class CardSyncPayload
     public static function fromCard(Card $card): array
     {
         return [
-            ...($card->cloze_pilot_target_id !== null ? ['required_review_capability' => 'rotating_cloze_online_v1'] : []),
+            ...($card->cloze_pilot_target_id !== null ? ['required_review_capability' => 'rotating_cloze_online_v1', 'cloze_target_id' => $card->cloze_pilot_target_id] : []),
             'learn_soon' => (bool) $card->learn_soon,
             ...CardBookSource::fields($card, 'book_source'),
             'id' => $card->id,

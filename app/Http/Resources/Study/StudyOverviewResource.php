@@ -25,6 +25,8 @@ class StudyOverviewResource extends JsonResource
         'review_count',
         'suspended_count',
         'total_cards',
+        'cloze_delayed_count',
+        'cloze_blocked_count',
         'latest_import',
         'next_due_at',
         'mastery_spread',

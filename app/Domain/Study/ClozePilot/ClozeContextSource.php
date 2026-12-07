@@ -4,6 +4,7 @@ namespace App\Domain\Study\ClozePilot;
 
 use App\Domain\Flashcards\Models\Card;
 use App\Domain\Media\Models\MediaAsset;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 final class ClozeContextSource
@@ -23,7 +24,8 @@ final class ClozeContextSource
         $sentence = preg_replace('/\{\{c\d+::([^{}:]+)(?:::[^{}]*)?\}\}/u', '$1', $sentence);
         $audio = $answer['answerAudio'] ?? $card->prompt_json['cueAudio'] ?? null;
         if ($audio !== null) {
-            MediaAsset::query()->where('user_id', $userId)->findOrFail($audio['id']);
+            Validator::make(['audio' => $audio], ['audio' => ['array'], 'audio.id' => ['required', 'string', 'ulid']])->validate();
+            MediaAsset::query()->where('user_id', $userId)->findOrFail(strtolower($audio['id']));
         }
 
         return [

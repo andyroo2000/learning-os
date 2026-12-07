@@ -17,6 +17,8 @@ This slice adds manual authoring to an explicitly enrolled rotating-cloze target
 
 All operations use the owner transaction before card writes and reject stale editor/source revisions. Rejected requests leave no partial context. A retry that receives `context_changed` must reload; it must not silently advance the expected version. Existing-card copying is a preparation step, not duplicate-source retirement.
 
+Draft, disabled and removed contexts can be previewed for repair. These attempts have status `preview`, never `graded`, and provide exposure only, never scheduler or mastery evidence. Publishing a repaired removed context explicitly restores it; removal preserves the draft for this purpose. All mutations retain optimistic revision checks, including no-op enable/disable requests, to avoid silently overriding a newer edit. Preview identities are globally unique; collisions outside the target return 404 before any mutation, including across targets of the same owner.
+
 ## Fields
 
 `sentence` is authoritative. `blank_start` and `blank_length` count Unicode code points, not UTF-16 code units or bytes. This identifies a particular occurrence of an inflected expression. `reading` uses full bracket furigana; its plain text must match the sentence. `translation` is the full English meaning on the answer; `cue` is the optional short retrieval hint. `accepted_answers` lists reasonable alternatives. `audio_asset_id` and `audio_text` identify a verified complete recording. `pronunciation`, `voice_id`, and `source_reference` support authoring. Source card ID/revision are server-owned provenance.

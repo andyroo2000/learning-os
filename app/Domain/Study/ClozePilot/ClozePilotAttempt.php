@@ -25,6 +25,7 @@ class ClozePilotAttempt extends Model
 
     public function isIndependentRetrieval(): bool
     {
+        // Evidence only: initial teaching still records exposure and a real FSRS grade.
         return ! $this->practice && ! $this->primed && ! $this->initial_learning;
     }
 

@@ -17,11 +17,7 @@ final class BeginClozePilotAttempt
         }
         $pending = $this->resume($target, $cards, $cardId);
         if ($pending !== null) {
-            if ((bool) $pending->initial_learning !== $lesson) {
-                throw new ClozePilotConflict('attempt_mode_changed', 'Finish or close the existing attempt before changing its lesson mode.');
-            }
-
-            return $cardId === null || $pending->card_id === $cardId ? $pending : null;
+            return $this->resumed($pending, $cardId, $lesson);
         }
         $selection = $cardId === null ? $cards : $cards->only([$cardId]);
         $card = ClozePilotCards::due($target, $selection);
@@ -30,6 +26,18 @@ final class BeginClozePilotAttempt
         }
 
         return $this->create($target, $card, $lesson);
+    }
+
+    private function resumed(ClozePilotAttempt $pending, ?string $cardId, bool $lesson): ?ClozePilotAttempt
+    {
+        if ($cardId !== null && $pending->card_id !== $cardId) {
+            return null;
+        }
+        if ($cardId !== null && (bool) $pending->initial_learning !== $lesson) {
+            throw new ClozePilotConflict('attempt_mode_changed', 'Finish or close the existing attempt before changing its lesson mode.');
+        }
+
+        return $pending;
     }
 
     private function create(ClozePilotTarget $target, Card $card, bool $lesson): ClozePilotAttempt

@@ -25,6 +25,8 @@ class ClozeInitialLearningTest extends TestCase
         $this->actOnPilot($f['target']->id, $attempt['id'], 'reveal')->assertOk();
         $this->postJson($url, $input)->assertOk()->assertJsonPath('attempt.id', $attempt['id'])
             ->assertJsonPath('attempt.contextId', $attempt['contextId'])->assertJsonPath('attempt.status', 'revealed');
+        $this->postJson($url)->assertOk()->assertJsonPath('attempt.id', $attempt['id'])->assertJsonPath('attempt.initialLearning', true);
+        $this->postJson($url, ['cardId' => $f['recognition']->id])->assertOk()->assertJsonPath('attempt', null);
         $this->actOnPilot($f['target']->id, $attempt['id'], 'good')->assertOk()->assertJsonPath('attempt.status', 'graded');
         $this->actOnPilot($f['target']->id, $attempt['id'], 'good')->assertOk();
         $this->assertDatabaseCount('card_review_events', 1);

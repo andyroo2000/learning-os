@@ -12,9 +12,12 @@ use App\Http\Controllers\Api\Study\ClozeOfflineController;
 use App\Http\Controllers\Api\Study\ClozePilotController;
 use App\Http\Controllers\Api\Study\ClozePlaybackController;
 use App\Http\Controllers\Api\Study\ClozePolicyController;
+use App\Http\Controllers\Api\Study\ClozeReportController;
 use Illuminate\Support\Facades\Route;
 
 return static function (): void {
+    Route::post('/study/cloze-pilot/{targetId}/attempts/{attemptId}/reports/{activityId}', [ClozeReportController::class, 'store'])
+        ->middleware('throttle:'.CardReviewEventCreateRateLimiter::NAME);
     Route::post('/study/cloze-pilot/{targetId}/attempts/{attemptId}/audio/{activityId}', [ClozePlaybackController::class, 'store'])
         ->middleware('throttle:'.CardReviewEventCreateRateLimiter::NAME);
     Route::post('/study/cloze-pilot/{targetId}/offline/{leaseId}/introductions/{reservationId}', [ClozeIntroductionController::class, 'store'])

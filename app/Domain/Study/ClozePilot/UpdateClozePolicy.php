@@ -8,8 +8,9 @@ final class UpdateClozePolicy
 {
     public function handle(ClozePilotTarget $target, array $data): void
     {
+        $data['settings'] = ClozePolicySettings::normalize($data['settings']);
         $merged = [...ClozePolicySettings::forTarget($target), ...$data['settings']];
-        if ($target->policy_version > (int) $data['expectedVersion'] && $merged == ClozePolicySettings::forTarget($target)) {
+        if ($target->policy_version > (int) $data['expectedVersion'] && $merged === ClozePolicySettings::forTarget($target)) {
             return;
         }
         if ($target->policy_version !== (int) $data['expectedVersion']) {

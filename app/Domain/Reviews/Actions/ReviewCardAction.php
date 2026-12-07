@@ -169,7 +169,7 @@ class ReviewCardAction
 
         $reviewEvent = $this->persistReviewEvent($lockedCard, $data, $rating, $syncMetadata);
         $this->recordReviewEventSync($lockedCard, $reviewEvent);
-        $this->applyLockedCardStudyReview($lockedCard, $rating, $reviewEvent->reviewed_at);
+        $this->applyLockedCardStudyReview($lockedCard, $rating, $reviewEvent->reviewed_at, $reviewEvent->id);
 
         if ($progressionOwnerLocked && AdvanceCardProgressionAfterReviewAction::supports($lockedCard)) {
             $this->advanceCardProgression()->handle(
@@ -444,6 +444,7 @@ class ReviewCardAction
             card: $card,
             rating: $rating,
             reviewedAt: $reviewEvent->reviewed_at,
+            reviewEventId: $reviewEvent->id,
         );
     }
 

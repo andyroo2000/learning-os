@@ -2,6 +2,7 @@
 
 namespace App\Domain\Study\ClozePilot;
 
+use App\Domain\Flashcards\Enums\CardType;
 use App\Domain\Flashcards\Models\Card;
 use Illuminate\Support\Carbon;
 
@@ -16,15 +17,15 @@ final class ClozeIntervalCap
         }
     }
 
-    public function apply(Card $card, array $schedule, Carbon $reviewedAt): array
+    public function apply(Card $card, array $schedule, Carbon $reviewedAt, ?string $reviewEventId = null): array
     {
-        if ($card->cloze_pilot_target_id === null) {
+        if ($card->cloze_pilot_target_id === null || $card->card_type !== CardType::Cloze) {
             return $schedule;
         }
         // Only the live owner-locked grade may apply its frozen decision. Existing event
         // retries return stored snapshots; legacy/out-of-order writers never infer a new cap.
-        $attempt = ClozePilotAttempt::query()->where('card_id', $card->id)->where('status', 'grading')
-            ->where('reviewed_at', $reviewedAt->copy()->utc()->format('Y-m-d H:i:s.v'))->first();
+        $attempt = ClozePilotAttempt::query()->whereKey($reviewEventId)->where('card_id', $card->id)
+            ->where('status', 'grading')->first();
         if (($attempt?->interval_cap['days'] ?? null) !== 7) {
             return $schedule;
         }

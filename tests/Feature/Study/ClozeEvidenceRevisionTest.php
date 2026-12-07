@@ -31,6 +31,8 @@ class ClozeEvidenceRevisionTest extends TestCase
     public function test_recognition_mastery_unlocks_use_the_existing_guru_and_master_thresholds(): void
     {
         ['target' => $target, 'production' => $card, 'recognition' => $sibling] = $this->pilot();
+        $this->postJson('/api/study/reviews', ['cardId' => $sibling->id, 'grade' => 'easy'])
+            ->assertConflict()->assertJsonPath('reason', 'upgrade_required');
         $sibling->study_status = CardStudyStatus::Review;
         $sibling->scheduler_state = ['stability' => 10, 'state' => 2];
         $sibling->saveOrFail();

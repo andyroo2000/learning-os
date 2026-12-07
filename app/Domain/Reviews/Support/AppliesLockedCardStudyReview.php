@@ -20,7 +20,7 @@ use LogicException;
  */
 trait AppliesLockedCardStudyReview
 {
-    private function applyLockedCardStudyReview(Card $card, CardReviewRating $rating, Carbon $reviewedAt): bool
+    private function applyLockedCardStudyReview(Card $card, CardReviewRating $rating, Carbon $reviewedAt, ?string $reviewEventId = null): bool
     {
         $this->assertLockedCardStudyReviewTransaction($card);
 
@@ -30,7 +30,7 @@ trait AppliesLockedCardStudyReview
             $card->introduced_at = $reviewedAt;
         }
 
-        $schedule = $this->scheduleLockedReview($card, $rating, $reviewedAt);
+        $schedule = $this->scheduleLockedReview($card, $rating, $reviewedAt, $reviewEventId);
 
         $card->study_status = $schedule['studyStatus'];
         $card->new_queue_position = null;
@@ -68,14 +68,14 @@ trait AppliesLockedCardStudyReview
     }
 
     /** @return array<string, mixed>|null */
-    private function schedulerStateAfterLockedCardStudyReview(Card $card, CardReviewRating $rating, Carbon $reviewedAt): ?array
+    private function schedulerStateAfterLockedCardStudyReview(Card $card, CardReviewRating $rating, Carbon $reviewedAt, ?string $reviewEventId = null): ?array
     {
         $this->assertLockedCardStudyReviewTransaction($card);
 
-        return $this->scheduleLockedReview($card, $rating, $reviewedAt)['schedulerState'];
+        return $this->scheduleLockedReview($card, $rating, $reviewedAt, $reviewEventId)['schedulerState'];
     }
 
-    private function scheduleLockedReview(Card $card, CardReviewRating $rating, Carbon $reviewedAt): array
+    private function scheduleLockedReview(Card $card, CardReviewRating $rating, Carbon $reviewedAt, ?string $reviewEventId = null): array
     {
         $schedule = FsrsReviewScheduler::review(
             schedulerState: $card->scheduler_state,
@@ -84,7 +84,7 @@ trait AppliesLockedCardStudyReview
             reviewedAt: $reviewedAt,
         );
 
-        return app(ClozeIntervalCap::class)->apply($card, $schedule, $reviewedAt);
+        return app(ClozeIntervalCap::class)->apply($card, $schedule, $reviewedAt, $reviewEventId);
     }
 
     private function assertLockedCardStudyReviewTransaction(Card $card): void

@@ -16,12 +16,18 @@ final class ClozeReconciliationHistory
 
     public static function load(ClozePilotTarget $target, ClozeOfflineLease $lease): self
     {
+        return self::since($target, $lease->issued_at, $lease->id);
+    }
+
+    public static function since(ClozePilotTarget $target, Carbon $since, ?string $leaseId = null): self
+    {
         $attempts = ClozePilotAttempt::query()->where('target_id', $target->id)
-            ->where(fn ($query) => $query->where('reviewed_at', '>=', $lease->issued_at)->orWhere('offline_lease_id', $lease->id))
+            ->where(fn ($query) => $query->where('reviewed_at', '>=', $since)
+                ->when($leaseId !== null, fn ($query) => $query->orWhere('offline_lease_id', $leaseId)))
             ->orderBy('reviewed_at')->orderBy('id')->get()->keyBy('id');
-        $earliest = $attempts->pluck('shown_at')->filter()->min() ?? $lease->issued_at;
+        $earliest = $attempts->pluck('shown_at')->filter()->min() ?? $since;
         // Policy spacing is capped at seven days. The extra day also covers legacy local-day boundaries.
-        $cutoff = $lease->issued_at->copy()->min($earliest)->subDays(8);
+        $cutoff = $since->copy()->min($earliest)->subDays(8);
         $ledger = self::ledger($target, $cutoff);
         $reviews = CardReviewEvent::query()->whereIn('id', $attempts->keys())->orderBy('reviewed_at')->orderBy('id')->get()->keyBy('id');
 

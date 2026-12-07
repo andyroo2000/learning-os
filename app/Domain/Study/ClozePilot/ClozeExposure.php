@@ -2,7 +2,6 @@
 
 namespace App\Domain\Study\ClozePilot;
 
-use App\Domain\Flashcards\Enums\CardStudyStatus;
 use App\Domain\Flashcards\Models\Card;
 
 final class ClozeExposure
@@ -13,18 +12,8 @@ final class ClozeExposure
         $attempt->study_time_zone = $target->time_zone;
         $attempt->study_day = now()->setTimezone($target->time_zone)->toDateString();
         $attempt->previous_family_exposed_at = ClozePilotAttempt::query()->where('target_id', $target->id)->max('exposed_at');
-        $attempt->same_day_relearning = self::sameDayRelearning($card, $target);
+        $attempt->same_day_relearning = ClozeSameDayRelearning::forCard($card, $attempt->shown_at, $target->time_zone);
         self::record($attempt, $target, $kind);
-    }
-
-    private static function sameDayRelearning(Card $card, ClozePilotTarget $target): bool
-    {
-        if (! in_array($card->study_status, [CardStudyStatus::Learning, CardStudyStatus::Relearning], true)) {
-            return false;
-        }
-
-        return $card->last_reviewed_at?->copy()->setTimezone($target->time_zone)->toDateString()
-            === now()->setTimezone($target->time_zone)->toDateString();
     }
 
     public static function record(ClozePilotAttempt $attempt, ClozePilotTarget $target, string $kind = 'display'): void

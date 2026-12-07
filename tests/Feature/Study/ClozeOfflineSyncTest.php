@@ -221,12 +221,24 @@ class ClozeOfflineSyncTest extends TestCase
         $this->assertFalse($fixture['target']->fresh()->policy_state['diverse']);
     }
 
-    private function prepared(): array
+    public function test_short_learning_retry_after_success_does_not_count_as_independent_evidence(): void
+    {
+        $fixture = $this->prepared(['study_status' => CardStudyStatus::Learning,
+            'last_reviewed_at' => '2026-12-07T11:50:00.000Z', 'failed_at' => null]);
+        $input = [...$this->event($fixture, 'review'), 'revealedAt' => now()->toJSON(),
+            'reviewedAt' => now()->toJSON(), 'rating' => 'good'];
+        $this->postJson($fixture['url'], $input)->assertOk()->assertJsonPath('outcome.status', 'graded');
+        $this->assertTrue(ClozePilotAttempt::findOrFail($input['attemptId'])->same_day_relearning);
+        $this->assertSame(0, $fixture['target']->fresh()->policy_state['productionRun']['dayCount']);
+        $this->assertDatabaseCount('card_review_events', 1);
+    }
+
+    private function prepared(array $state = []): array
     {
         $this->travelTo(Carbon::parse('2026-12-07T12:00:00.000Z'));
         $fixture = $this->pilot();
         $fixture['production']->forceFill(['study_status' => CardStudyStatus::Review,
-            'introduced_at' => now()->subDay(), 'due_at' => now()->subMinute()])->saveOrFail();
+            'introduced_at' => now()->subDay(), 'due_at' => now()->subMinute(), ...$state])->saveOrFail();
         $fixture['target']->forceFill(['remaining_context_ids' => array_column($fixture['definition']['contexts'], 'id')])->saveOrFail();
         $url = '/api/study/cloze-pilot/'.$fixture['target']->id.'/offline/'.$this->id();
         $lease = $this->postJson($url)->assertOk()->json('lease');

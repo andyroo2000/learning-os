@@ -11,8 +11,9 @@ final class ClozePilotView
     {
         $ids = $targets->modelKeys();
         $snapshot = ClozePilotAvailabilitySnapshot::load($ids);
-        $cards = Card::query()->ownedByActiveDeck($userId)
-            ->whereIn('cards.cloze_pilot_target_id', $ids)->orderBy('cards.id')->get()->groupBy('cloze_pilot_target_id');
+        $query = Card::query()->ownedByActiveDeck($userId)
+            ->whereIn('cards.cloze_pilot_target_id', $ids)->orderBy('cards.id');
+        $cards = ClozeSourceAvailability::select($query)->get()->groupBy('cloze_pilot_target_id');
 
         return $targets->map(fn (ClozePilotTarget $target): array => self::target(
             $target, $snapshot, $cards->get($target->id, collect()),

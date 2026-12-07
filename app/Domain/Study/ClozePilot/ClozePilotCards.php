@@ -16,9 +16,11 @@ final class ClozePilotCards
             throw new LogicException('Pilot card locks require an active transaction.');
         }
 
-        return Card::query()->ownedByActiveDeck($target->user_id)
+        $query = Card::query()->ownedByActiveDeck($target->user_id)
             ->where('cards.cloze_pilot_target_id', $target->id)->orderBy('cards.id')
-            ->when($lock, fn ($query) => $query->lockForUpdate())->get();
+            ->when($lock, fn ($query) => $query->lockForUpdate());
+
+        return ClozeSourceAvailability::select($query)->get();
     }
 
     public static function due(ClozePilotTarget $target, Collection $cards): ?Card

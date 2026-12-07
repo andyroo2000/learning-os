@@ -13,6 +13,9 @@ final class ClozePilotEligibility
         if (! $card->isProgressionAvailable() || in_array($card->study_status, [CardStudyStatus::Suspended, CardStudyStatus::Buried], true)) {
             return null;
         }
+        if (! ClozeSourceAvailability::allows($card)) {
+            return null;
+        }
         $snapshot ??= ClozePilotAvailabilitySnapshot::load([$target->id]);
         if (ClozePolicyEligibility::reason($card, $target, $snapshot) !== null) {
             return null;
@@ -27,6 +30,9 @@ final class ClozePilotEligibility
     private static function delayedDue(Card $card, ClozePilotTarget $target, ClozePilotAvailabilitySnapshot $snapshot): Carbon
     {
         $due = $card->due_at?->copy() ?? Carbon::createFromTimestampUTC(0);
+        if ($card->introduced_at === null && $card->introduction_available_at !== null) {
+            $due = $due->max($card->introduction_available_at);
+        }
         $burial = $snapshot->burial($target->id, $card->id);
         if ($burial !== null) {
             $due = $due->max(Carbon::parse($burial, 'UTC'));

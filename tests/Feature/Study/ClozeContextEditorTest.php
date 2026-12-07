@@ -80,6 +80,10 @@ class ClozeContextEditorTest extends TestCase
     {
         ['target' => $target, 'production' => $production, 'definition' => $definition] = $this->editorPilot();
         $content = $this->content($definition);
+        $content['sentence'] = '明日'.$content['sentence'];
+        $content['reading'] = '明日[あした] '.$content['reading'];
+        $content['audio_text'] = $content['sentence'];
+        $content['blank_start'] += 2;
         $source = Card::factory()->create(['deck_id' => $production->deck_id, 'card_type' => CardType::Recognition,
             'answer_json' => ['expression' => $content['sentence'], 'expressionReading' => $content['reading'],
                 'meaning' => $content['translation'], 'answerAudio' => ['id' => $content['audio_asset_id']]]]);

@@ -56,6 +56,7 @@ final class ClozeContextActions
         if ($context->disabled_at === null) {
             return $context;
         }
+        ClozeContextUniqueness::assertDistinct($context, ClozeContextContent::published($context));
         $context->disabled_at = null;
         $context->editor_version++;
         $context->saveOrFail();

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Study;
 
+use App\Domain\Study\ClozePilot\ClozeActivityInput;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ClozeActivityRequest extends FormRequest
@@ -13,7 +14,6 @@ class ClozeActivityRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['kind' => ['required', 'in:preview,audio,practice'], 'cardId' => ['sometimes', 'ulid'],
-            'contextId' => ['sometimes', 'nullable', 'ulid']];
+        return ClozeActivityInput::rules();
     }
 }

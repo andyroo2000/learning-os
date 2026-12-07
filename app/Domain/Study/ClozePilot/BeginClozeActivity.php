@@ -12,9 +12,9 @@ final class BeginClozeActivity
     {
         abort_unless(Str::isUlid(trim($id)), 404);
         $id = strtolower(trim($id));
+        $input = ClozeActivityInput::validate($input);
         $input['cardId'] ??= $target->production_card_id;
-        $identity = hash('sha256', json_encode([$input['kind'], strtolower($input['cardId']),
-            strtolower($input['contextId'] ?? '')], JSON_THROW_ON_ERROR));
+        $identity = ClozeActivityInput::identity($input);
         $existing = ClozePilotAttempt::query()->find($id);
         if ($existing !== null) {
             abort_unless($existing->target_id === $target->id, 404);
@@ -24,12 +24,13 @@ final class BeginClozeActivity
 
             return $existing;
         }
+        ClozeActivityInput::assertWindow($input);
         $card = ClozePilotCards::forTarget($target, true)->firstWhere('id', strtolower($input['cardId']));
         abort_if($card === null, 404);
         $context = $this->context($target, $card, $input);
         $attempt = $this->make($target, $card, $context, ['id' => $id, 'kind' => $input['kind']]);
         $attempt->activity_identity = $identity;
-        $attempt->saveOrFail();
+        ClozeActivityExposure::record($attempt, $target, $card, $input);
 
         return $attempt;
     }
@@ -66,7 +67,6 @@ final class BeginClozeActivity
             'card_snapshot' => $kind === 'practice' ? ClozeAttemptPresentation::snapshot($card, $context) : [],
             'state_fingerprint' => ClozePilotAttempt::fingerprint($card),
             'status' => $kind === 'practice' ? 'started' : 'preview', 'practice' => $kind === 'practice']);
-        ClozeExposure::begin($attempt, $target, $card, $kind);
 
         return $attempt;
     }

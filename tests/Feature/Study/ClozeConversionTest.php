@@ -8,6 +8,7 @@ use App\Domain\Flashcards\Models\Card;
 use App\Domain\Flashcards\Models\Deck;
 use App\Domain\Media\Models\MediaAsset;
 use App\Domain\Reviews\Models\CardReviewEvent;
+use App\Domain\Study\ClozePilot\ClozePilotAttempt;
 use App\Domain\Study\ClozePilot\ClozePilotCards;
 use App\Domain\Study\ClozePilot\ClozePilotEligibility;
 use App\Domain\Study\ClozePilot\ClozePilotTarget;
@@ -16,6 +17,7 @@ use App\Domain\Study\Models\StudyPileChapter;
 use App\Domain\Study\Models\StudyVocabVariantGroup;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -156,6 +158,40 @@ class ClozeConversionTest extends TestCase
         $this->assertSame('duplicate_production', $target->policy_settings['roles'][$duplicate->id]);
         $this->putJson($url, ['expectedVersion' => 2, 'settings' => ['roles' => [$duplicate->id => 'meaning']]])->assertUnprocessable();
         $this->putJson($url, ['expectedVersion' => 2, 'settings' => ['roles' => [$meaning->id => 'duplicate_production']]])->assertUnprocessable();
+    }
+
+    public function test_conversion_records_only_an_explicit_preview_at_its_actual_time(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-07T12:00:00.123Z'));
+        ['input' => $input] = $this->fixture();
+        $id = (string) Str::ulid();
+        $this->putJson($this->url($id), ['definition' => $input, 'sameSenseConfirmed' => true])->assertOk();
+        $receipt = ['previewId' => (string) Str::ulid(), 'previewedAt' => now()->toJSON()];
+        $this->travel(5)->minutes();
+        $this->postJson($this->url($id).'/apply', $receipt)->assertOk();
+        $this->postJson($this->url($id).'/apply', $receipt)->assertOk();
+        $this->assertDatabaseCount('cloze_exposure_events', 1);
+        $attempt = ClozePilotAttempt::query()->sole();
+        $this->assertSame($receipt['previewedAt'], $attempt->shown_at->toJSON());
+        $this->assertSame('preview', $attempt->status);
+        $this->assertDatabaseCount('card_review_events', 1);
+        $this->postJson($this->url($id).'/apply', [...$receipt, 'previewedAt' => now()->toJSON()])->assertConflict();
+    }
+
+    public function test_invalid_conversion_preview_rolls_back_the_whole_conversion(): void
+    {
+        ['input' => $input, 'anchor' => $anchor] = $this->fixture();
+        $id = (string) Str::ulid();
+        $this->putJson($this->url($id), ['definition' => $input, 'sameSenseConfirmed' => true])->assertOk();
+        $url = $this->url($id).'/apply';
+        $this->postJson($url, ['previewId' => (string) Str::ulid()])->assertUnprocessable();
+        $this->postJson($url, ['previewId' => (string) Str::ulid(), 'previewedAt' => 'tomorrow'])->assertUnprocessable();
+        $this->postJson($url, ['previewId' => (string) Str::ulid(), 'previewedAt' => now()->subDays(6)->toJSON()])->assertConflict();
+        $this->assertDatabaseCount('cloze_pilot_targets', 0);
+        $this->assertDatabaseCount('cloze_exposure_events', 0);
+        $this->assertNull($anchor->fresh()->cloze_pilot_target_id);
+        $this->postJson($url)->assertOk();
+        $this->assertDatabaseCount('cloze_exposure_events', 0);
     }
 
     private function url(string $id): string

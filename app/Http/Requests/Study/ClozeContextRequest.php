@@ -22,8 +22,8 @@ class ClozeContextRequest extends FormRequest
             'sameSenseConfirmed' => ['exclude_unless:action,copy', 'required', 'accepted'],
             'audioMatchesConfirmed' => ['required_if:action,copy', 'boolean'],
             'retireSource' => ['exclude_unless:action,publish', 'sometimes', 'boolean'],
-            'expectedPolicyVersion' => ['exclude_unless:retireSource,true', 'required', 'integer', 'min:0'],
-            'retireSameSenseConfirmed' => ['exclude_unless:retireSource,true', 'required', 'accepted'],
+            'expectedPolicyVersion' => ['exclude_unless:action,publish', 'exclude_unless:retireSource,true', 'required', 'integer', 'min:0'],
+            'retireSameSenseConfirmed' => ['exclude_unless:action,publish', 'exclude_unless:retireSource,true', 'required', 'accepted'],
             'previewId' => ['required_if:action,preview', 'string', 'ulid'],
         ];
     }

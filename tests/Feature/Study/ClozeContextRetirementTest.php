@@ -5,6 +5,7 @@ namespace Tests\Feature\Study;
 use App\Domain\Flashcards\Enums\CardStudyStatus;
 use App\Domain\Flashcards\Enums\CardType;
 use App\Domain\Flashcards\Models\Card;
+use App\Domain\Flashcards\Models\Deck;
 use App\Domain\Reviews\Support\CardReviewStateSnapshot;
 use App\Domain\Study\ClozePilot\ClozePilotContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -76,6 +77,46 @@ class ClozeContextRetirementTest extends TestCase
         $this->putJson($f['url'], ['action' => 'publish', 'expectedVersion' => 2, 'retireSource' => true])
             ->assertUnprocessable()->assertJsonValidationErrors(['expectedPolicyVersion', 'retireSameSenseConfirmed']);
         $this->assertDraftAndIndependent($f);
+    }
+
+    public function test_retirement_fields_are_ignored_for_draft_save_and_explicit_keep(): void
+    {
+        $f = $this->copied();
+        $content = ClozePilotContext::findOrFail($f['id'])->draft;
+        $this->putJson($f['url'], ['action' => 'save', 'expectedVersion' => 2, 'content' => $content,
+            'retireSource' => true])->assertOk();
+        $this->assertDraftAndIndependent($f);
+        $this->putJson($f['url'], ['action' => 'publish', 'expectedVersion' => 3, 'retireSource' => false,
+            'expectedPolicyVersion' => -10])->assertOk();
+        $this->assertNull($f['source']->fresh()->cloze_pilot_target_id);
+    }
+
+    public function test_source_deleted_after_copy_cannot_be_retired(): void
+    {
+        $f = $this->copied();
+        $f['source']->delete();
+        $this->publish($f)->assertNotFound();
+        $this->assertSame(0, ClozePilotContext::findOrFail($f['id'])->revision);
+    }
+
+    public function test_source_moved_to_another_owner_is_hidden(): void
+    {
+        $f = $this->copied();
+        $deck = Deck::factory()->create();
+        $f['source']->forceFill(['deck_id' => $deck->id])->saveOrFail();
+        $this->publish($f)->assertNotFound();
+        $this->assertDraftAndIndependent($f);
+    }
+
+    public function test_source_assigned_to_another_target_is_protected(): void
+    {
+        $f = $this->copied();
+        $other = $this->pilot();
+        $this->actingAs($f['user']);
+        $f['source']->forceFill(['cloze_pilot_target_id' => $other['target']->id])->saveOrFail();
+        $this->publish($f)->assertUnprocessable();
+        $this->assertSame($other['target']->id, $f['source']->fresh()->cloze_pilot_target_id);
+        $this->assertSame(0, ClozePilotContext::findOrFail($f['id'])->revision);
     }
 
     private function assertDraftAndIndependent(array $f): void

@@ -9,7 +9,7 @@
 - `cardId`, optional paired `contextId`/`contextRevision` from the bundle.
 - `kind`: `review`, `practice`, `preview`, or `audio`.
 - `shownAt`, optional `revealedAt`, and paired `reviewedAt`/`rating`.
-- `timeZone`: the IANA timezone at the exposure.
+- `timeZone`: the IANA study timezone frozen in the prepared target (matching online review), retained even if the device travels.
 
 Times must have explicit offsets and fall in chronological order within the prepared window (at most 30 seconds ahead of server time). Later upload is allowed, provided each event was timestamped inside that five-day window. Acknowledged prompt identity and supplied non-null phases cannot change. A delayed earlier phase is accepted as a prefix and never clears already acknowledged phases. Each additional phase uses a fresh receipt ID. Retries reproduce the receipt, without extending exposure or adding sync entries. Passive previews/audio cannot carry a reveal or rating.
 

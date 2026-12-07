@@ -29,9 +29,9 @@ final class ReconcileClozeExposures
         $cards->load('deck');
         // Include ordinary reviews made while a target was disabled, preserving their chronology too.
         $allReviews = CardReviewEvent::query()->whereIn('card_id', $cards->modelKeys())
-            ->where('reviewed_at', '>=', $reviews->first()->reviewed_at)->orderBy('reviewed_at')->orderBy('id')->get();
+            ->where('reviewed_at', '>=', $reviews->first()->reviewed_at)->orderBy('reviewed_at')->orderBy('id')->get()->groupBy('card_id');
         foreach ($cards as $card) {
-            $cardReviews = $allReviews->where('card_id', $card->id)->values();
+            $cardReviews = $allReviews->get($card->id, collect())->values();
             $this->replay->handle($card, $cardReviews, $attempts);
         }
         foreach ($changed as $id) {

@@ -9,6 +9,9 @@ final class ClozeOfflineWindow
 {
     public static function validate(ClozeOfflineLease $lease, array $input): void
     {
+        if ($input['timeZone'] !== ($lease->snapshot['target']['timeZone'] ?? null)) {
+            throw ValidationException::withMessages(['timeZone' => 'Use the study timezone frozen in this prepared bundle.']);
+        }
         $previous = $lease->issued_at;
         $latest = $lease->expires_at->copy()->min(now()->addSeconds(30));
         foreach (['shownAt', 'revealedAt', 'reviewedAt'] as $key) {

@@ -25,6 +25,7 @@ final class PreviewClozeConversion
         }
         ClozeWordIdentity::assertAvailable($userId, $data);
         $cards = ClozeConversionCards::load($userId, $data);
+        ClozeConversionSources::assertCurrent($data, $cards);
         $this->assertUnused($data);
         foreach ($data['contexts'] as $context) {
             ClozeContextBundle::make($userId, $context['content']);

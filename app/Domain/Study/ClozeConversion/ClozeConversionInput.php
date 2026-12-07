@@ -20,6 +20,8 @@ final class ClozeConversionInput
             'roles' => ['present', 'array', 'max:30'], 'roles.*' => ['required', 'in:audio,meaning,reading,comprehension'],
             'contexts' => ['required', 'array', 'min:1', 'max:30'],
             'contexts.*.id' => ['required', 'ulid', 'distinct:ignore_case'], 'contexts.*.content' => ['required', 'array'],
+            'contexts.*.sourceCardId' => ['required_with:contexts.*.sourceRevision', 'ulid'],
+            'contexts.*.sourceRevision' => ['required_with:contexts.*.sourceCardId', 'integer', 'min:0'],
         ])->validate();
         foreach (['targetId', 'productionCardId'] as $key) {
             $data[$key] = strtolower($data[$key]);
@@ -33,6 +35,7 @@ final class ClozeConversionInput
         self::assertDistinctCards($data);
         $data['contexts'] = array_map(fn (array $context): array => [
             'id' => strtolower($context['id']), 'content' => ClozeContextContent::publish($context['content']),
+            ...ClozeConversionSources::canonical($context),
         ], $data['contexts']);
         usort($data['contexts'], fn (array $left, array $right): int => strcmp($left['id'], $right['id']));
         ClozeContextUniqueness::assertInputs($data['contexts']);

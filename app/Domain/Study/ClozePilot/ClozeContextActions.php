@@ -14,7 +14,7 @@ final class ClozeContextActions
 
         $result = match ($data['action']) {
             'save' => $this->editor->save($context, $data['content']),
-            'publish' => $this->editor->publish($target, $context),
+            'publish' => app(PublishClozeContext::class)->handle($target, $context, $data),
             'disable' => $this->editor->disable($context),
             'remove' => $this->editor->disable($context, true),
             'enable' => $this->enable($target, $context),

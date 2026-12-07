@@ -3,6 +3,7 @@
 namespace App\Domain\Study\Services;
 
 use App\Domain\Flashcards\Models\Card;
+use App\Domain\Study\ClozeQueue\ClozePileReadyCounts;
 use App\Domain\Study\Support\StudyPileQueue;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -10,7 +11,7 @@ final class StudyPileCounts
 {
     private const EMPTY_COUNTS = ['new_count' => 0, 'ready_count' => 0, 'introduced_count' => 0];
 
-    public function forUser(int $userId): array
+    public function forUser(int $userId, bool $rotating = false): array
     {
         $rows = $this->aggregate(Card::query()->ownedByActiveDeck($userId))
             ->addSelect('cards.book_pile_id', 'cards.book_chapter_id')
@@ -36,7 +37,7 @@ final class StudyPileCounts
         StudyPileQueue::learnSoon($soon, now());
         $result['learn_soon'] = $this->counts($this->aggregate($soon)->first());
 
-        return $result;
+        return $rotating ? ClozePileReadyCounts::merge($userId, $result) : $result;
     }
 
     public function decorate(array $pile, array $counts): array
@@ -58,6 +59,7 @@ final class StudyPileCounts
         return $query->select([])->selectRaw(<<<SQL
             SUM(CASE WHEN cards.study_status = 'new' THEN 1 ELSE 0 END) AS new_count,
             SUM(CASE WHEN cards.study_status = 'new'
+                AND cards.cloze_pilot_target_id IS NULL
                 AND (cards.variant_status IS NULL OR cards.variant_status = 'available')
                 AND cards.new_queue_position IS NOT NULL
                 AND (cards.introduction_available_at IS NULL OR cards.introduction_available_at <= ?)

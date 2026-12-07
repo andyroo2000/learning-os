@@ -18,6 +18,13 @@ class LockedCardStudyReviewTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Keep Eloquent timestamp assignment and sync snapshot assertions on one clock instant.
+        $this->freezeTime();
+    }
+
     public function test_a_locked_hard_review_moves_a_new_card_to_learning(): void
     {
         $card = Card::factory()->create([

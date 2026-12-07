@@ -32,7 +32,7 @@ final class ClozeOfflineAttempt
             'context_revision' => $context['revision'] ?? null, 'evidence_version' => $context['evidenceVersion'] ?? null,
             'card_snapshot' => $display, 'state_fingerprint' => hash('sha256', json_encode($card['schedule'], JSON_THROW_ON_ERROR)),
             'shown_at' => Carbon::parse($input['shownAt']), 'study_time_zone' => $input['timeZone'],
-            'practice' => $input['kind'] === 'practice', 'status' => 'started']);
+            'practice' => $input['kind'] === 'practice', 'initial_learning' => $input['kind'] === 'lesson', 'status' => 'started']);
 
         return $attempt;
     }
@@ -49,7 +49,7 @@ final class ClozeOfflineAttempt
     private static function context(array $snapshot, array $input): ?array
     {
         if ($input['contextId'] === null) {
-            if ($input['cardId'] === $snapshot['productionCardId'] && in_array($input['kind'], ['review', 'practice'], true)) {
+            if ($input['cardId'] === $snapshot['productionCardId'] && in_array($input['kind'], ['review', 'lesson', 'practice'], true)) {
                 throw new ClozePilotConflict('offline_context_required', 'Choose a prepared context for production.');
             }
 

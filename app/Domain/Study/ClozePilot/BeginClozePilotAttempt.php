@@ -2,24 +2,48 @@
 
 namespace App\Domain\Study\ClozePilot;
 
+use App\Domain\Flashcards\Enums\CardStudyStatus;
+use App\Domain\Flashcards\Models\Card;
 use Illuminate\Support\Collection;
 
 final class BeginClozePilotAttempt
 {
-    public function handle(ClozePilotTarget $target, ?string $cardId = null): ?ClozePilotAttempt
+    public function handle(ClozePilotTarget $target, ?string $cardId = null, bool $lesson = false): ?ClozePilotAttempt
     {
+        abort_if($lesson && $cardId === null, 422, 'Choose a card for the introduction lesson.');
         $cards = ClozePilotCards::forTarget($target, true)->keyBy('id');
         if ($cardId !== null) {
             abort_unless($cards->has($cardId), 404);
         }
         $pending = $this->resume($target, $cards, $cardId);
         if ($pending !== null) {
-            return $cardId === null || $pending->card_id === $cardId ? $pending : null;
+            return $this->resumed($pending, $cardId, $lesson);
         }
         $selection = $cardId === null ? $cards : $cards->only([$cardId]);
         $card = ClozePilotCards::due($target, $selection);
         if ($card === null) {
             return null;
+        }
+
+        return $this->create($target, $card, $lesson);
+    }
+
+    private function resumed(ClozePilotAttempt $pending, ?string $cardId, bool $lesson): ?ClozePilotAttempt
+    {
+        if ($cardId !== null && $pending->card_id !== $cardId) {
+            return null;
+        }
+        if ($cardId !== null && (bool) $pending->initial_learning !== $lesson) {
+            throw new ClozePilotConflict('attempt_mode_changed', 'Finish or close the existing attempt before changing its lesson mode.');
+        }
+
+        return $pending;
+    }
+
+    private function create(ClozePilotTarget $target, Card $card, bool $lesson): ClozePilotAttempt
+    {
+        if ($lesson && $card->study_status !== CardStudyStatus::New) {
+            throw new ClozePilotConflict('lesson_requires_new_card', 'Only a new card can begin an introduction lesson.');
         }
 
         $context = $card->id === $target->production_card_id
@@ -32,6 +56,7 @@ final class BeginClozePilotAttempt
         $attempt->card_snapshot = ClozeAttemptPresentation::snapshot($card, $context);
         $attempt->state_fingerprint = ClozePilotAttempt::fingerprint($card);
         $attempt->status = 'started';
+        $attempt->initial_learning = $lesson;
         $attempt->evidence_version = $context?->evidence_version;
         ClozeExposure::begin($attempt, $target, $card);
         $attempt->saveOrFail();

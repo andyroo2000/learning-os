@@ -26,7 +26,7 @@ class ClozePilotController extends Controller
     public function begin(ClozePilotBeginRequest $request, string $targetId): JsonResponse
     {
         return app(ClozePilotAccess::class)->locked(AuthenticatedUser::id($request), $targetId, function (ClozePilotTarget $target) use ($request): JsonResponse {
-            $attempt = app(BeginClozePilotAttempt::class)->handle($target, $request->cardId());
+            $attempt = app(BeginClozePilotAttempt::class)->handle($target, $request->cardId(), $request->lesson());
 
             return response()->json(['attempt' => ClozePilotView::attempt($attempt), 'target' => ClozePilotView::target($target)]);
         });

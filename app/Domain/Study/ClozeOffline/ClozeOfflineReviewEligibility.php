@@ -76,6 +76,9 @@ final class ClozeOfflineReviewEligibility
 
     private static function currentScheduleReason(ClozeOfflineLease $lease, Card $card, ClozePilotAttempt $attempt, array $expected): ?string
     {
+        if ($attempt->initial_learning && $expected['study_status'] !== 'new') {
+            return 'lesson_requires_new_card';
+        }
         if (! ClozeScheduleValue::same(CardReviewStateSnapshot::beforeReview($card), $expected)) {
             return 'manual_state_changed';
         }

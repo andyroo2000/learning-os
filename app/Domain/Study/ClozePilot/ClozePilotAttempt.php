@@ -18,9 +18,15 @@ class ClozePilotAttempt extends Model
             'offline_input' => 'array', 'reconciled_review' => 'array', 'card_snapshot' => 'array', 'exposed_at' => 'datetime',
             'revealed_at' => 'datetime', 'reviewed_at' => 'datetime',
             'previous_family_exposed_at' => 'datetime', 'primed' => 'boolean', 'practice' => 'boolean',
-            'same_day_relearning' => 'boolean', 'evidence_version' => 'integer', 'interval_cap' => 'array',
+            'same_day_relearning' => 'boolean', 'initial_learning' => 'boolean', 'evidence_version' => 'integer', 'interval_cap' => 'array',
             'shown_at' => 'datetime', 'separation_until' => 'datetime',
         ];
+    }
+
+    public function isIndependentRetrieval(): bool
+    {
+        // Evidence only: initial teaching still records exposure and a real FSRS grade.
+        return ! $this->practice && ! $this->primed && ! $this->initial_learning;
     }
 
     public static function fingerprint(Card $card): string

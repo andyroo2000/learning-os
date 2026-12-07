@@ -12,7 +12,7 @@ final class ClozeSuccessRun
 
     public function accept(ClozePilotAttempt $attempt, bool $validContext = true): void
     {
-        if ($attempt->practice || $attempt->primed) {
+        if (! $attempt->isIndependentRetrieval()) {
             return;
         }
         if ($attempt->grade === 'again') {

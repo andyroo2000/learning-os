@@ -83,8 +83,11 @@ final class ReconcileClozeExposures
             $evidence->accept($attempt);
             if ($attempt->card_id === $target->production_card_id) {
                 $state = $evidence->state();
-                $attempt->interval_cap = $state['usableContexts'] >= 2 && ! $state['diverse'] ? ['days' => 7] : null;
-                $attempt->saveOrFail();
+                $capped = $state['usableContexts'] >= 2 && ! $state['diverse'];
+                $attempt->interval_cap = $capped ? ($attempt->interval_cap ?? ['days' => 7]) : null;
+                if ($attempt->isDirty('interval_cap')) {
+                    $attempt->saveOrFail();
+                }
                 $attempts->put($attempt->id, $attempt);
             }
         }

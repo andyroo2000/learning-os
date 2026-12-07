@@ -10,14 +10,20 @@ final class ClozePilotEligibility
 {
     public static function availableAt(Card $card, ClozePilotTarget $target, ?ClozePilotAvailabilitySnapshot $snapshot = null): ?Carbon
     {
+        $snapshot ??= ClozePilotAvailabilitySnapshot::load([$target->id]);
+        if (ClozePolicyEligibility::reason($card, $target, $snapshot) !== null) {
+            return null;
+        }
+
+        return self::withoutLearningPolicy($card, $target, $snapshot);
+    }
+
+    public static function withoutLearningPolicy(Card $card, ClozePilotTarget $target, ClozePilotAvailabilitySnapshot $snapshot): ?Carbon
+    {
         if (! $card->isProgressionAvailable() || in_array($card->study_status, [CardStudyStatus::Suspended, CardStudyStatus::Buried], true)) {
             return null;
         }
         if (! ClozeSourceAvailability::allows($card)) {
-            return null;
-        }
-        $snapshot ??= ClozePilotAvailabilitySnapshot::load([$target->id]);
-        if (ClozePolicyEligibility::reason($card, $target, $snapshot) !== null) {
             return null;
         }
         if ($card->id === $target->production_card_id && ! $snapshot->hasContext($target->id)) {

@@ -55,6 +55,7 @@ final class ClozePolicyEvidence
             'meaningRetirementEarned' => $this->everProductionReady,
             'audioRetirementEarned' => $this->everListeningReady,
             'usableContexts' => $this->contexts->count(), 'productionRun' => $this->production->snapshot(),
+            'recognitionRun' => $this->recognition->continuation(), 'audioRun' => $this->audio->continuation(),
         ];
     }
 }

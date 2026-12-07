@@ -7,6 +7,7 @@ use App\Domain\Reviews\Support\CardReviewStateSnapshot;
 use App\Domain\Study\ClozePilot\ClozePilotAvailabilitySnapshot;
 use App\Domain\Study\ClozePilot\ClozePilotCards;
 use App\Domain\Study\ClozePilot\ClozePilotContext;
+use App\Domain\Study\ClozePilot\ClozePilotEligibility;
 use App\Domain\Study\ClozePilot\ClozePilotTarget;
 use App\Domain\Study\ClozePilot\ClozePilotView;
 use App\Http\Resources\Study\StudyCardSummaryResource;
@@ -23,10 +24,13 @@ final class ClozeOfflineSnapshot
 
         return ['version' => 1, 'target' => ClozePilotView::target($target, $availability, $cards),
             'productionCardId' => $target->production_card_id,
+            'policyProjection' => ['version' => 1, 'productionActive' => $availability->productionActive($target->id),
+                'activatedAt' => $target->production_activated_at?->toJSON()],
             'rotation' => ['cycle' => $target->cycle, 'remainingContextIds' => $target->remaining_context_ids, 'lastContextId' => $target->last_context_id],
             'cards' => $cards->map(fn (Card $card): array => [
                 'id' => $card->id, 'card' => StudyCardSummaryResource::make($card)->resolve(),
                 'schedule' => CardReviewStateSnapshot::beforeReview($card), 'contentRevision' => $card->content_revision,
+                'availableWithoutPolicyAt' => ClozePilotEligibility::withoutLearningPolicy($card, $target, $availability)?->toJSON(),
             ])->values()->all(),
             'contexts' => $contexts->map(fn (ClozePilotContext $context): array => [
                 'id' => $context->id, 'revision' => $context->revision, 'evidenceVersion' => $context->evidence_version,

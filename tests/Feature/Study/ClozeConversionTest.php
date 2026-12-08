@@ -54,6 +54,42 @@ class ClozeConversionTest extends TestCase
         $this->assertSame('えんきする', $target->word_reading);
     }
 
+    public function test_legacy_production_duplicate_keeps_its_history_content_and_reversible_schedule(): void
+    {
+        ['duplicate' => $duplicate, 'input' => $input] = $this->fixture();
+        $duplicate->forceFill(['card_type' => CardType::Production, 'introduced_at' => now()->subWeek(),
+            'due_at' => now()->addDay(), 'study_status' => CardStudyStatus::Review,
+            'scheduler_state' => ['reps' => 4, 'stability' => 8],
+            'prompt_json' => ['cueText' => 'Postpone the game.'], 'answer_json' => ['expression' => '試合を延期する。']])->saveOrFail();
+        CardReviewEvent::factory()->for($duplicate)->create();
+        $before = $duplicate->getRawOriginal();
+        $id = (string) Str::ulid();
+        $this->putJson($this->url($id), ['definition' => $input, 'sameSenseConfirmed' => true])->assertOk();
+        $this->postJson($this->url($id).'/apply')->assertOk();
+        $this->postJson($this->url($id).'/apply')->assertOk();
+        $target = ClozePilotTarget::query()->findOrFail(strtolower($input['targetId']));
+        $this->assertNull(ClozePilotEligibility::availableAt($duplicate->fresh(), $target));
+        foreach (['card_type', 'front_text', 'back_text', 'prompt_json', 'answer_json', 'scheduler_state', 'due_at', 'introduced_at', 'study_status'] as $key) {
+            $this->assertSame($before[$key], $duplicate->fresh()->getRawOriginal($key));
+        }
+        $this->assertDatabaseCount('card_review_events', 2);
+        $target->policy_settings = [...$target->policy_settings, 'enabled' => false];
+        $target->saveOrFail();
+        $this->assertNotNull(ClozePilotEligibility::availableAt($duplicate->fresh(), $target));
+    }
+
+    public function test_legacy_production_card_cannot_be_a_cloze_anchor_or_recognition_sibling(): void
+    {
+        ['anchor' => $anchor, 'meaning' => $meaning, 'input' => $input] = $this->fixture();
+        $anchor->forceFill(['card_type' => CardType::Production])->saveOrFail();
+        $this->putJson($this->url((string) Str::ulid()), ['definition' => $input, 'sameSenseConfirmed' => true])->assertUnprocessable();
+        $anchor->forceFill(['card_type' => CardType::Cloze])->saveOrFail();
+        $meaning->forceFill(['card_type' => CardType::Production])->saveOrFail();
+        $this->putJson($this->url((string) Str::ulid()), ['definition' => $input, 'sameSenseConfirmed' => true])->assertUnprocessable();
+        $this->assertDatabaseCount('cloze_pilot_targets', 0);
+        $this->assertDatabaseCount('cloze_conversion_plans', 0);
+    }
+
     public function test_changed_card_requires_a_new_preview_and_no_partial_target_is_created(): void
     {
         ['anchor' => $anchor, 'input' => $input] = $this->fixture();

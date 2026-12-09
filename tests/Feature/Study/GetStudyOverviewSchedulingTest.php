@@ -4,6 +4,7 @@ namespace Tests\Feature\Study;
 
 use App\Domain\Flashcards\Enums\CardStudyStatus;
 use App\Domain\Study\Actions\GetStudyOverviewAction;
+use App\Domain\Study\Actions\StudyCardFilters;
 use App\Domain\Study\Models\StudySettings;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -142,7 +143,7 @@ class GetStudyOverviewSchedulingTest extends TestCase
         $overview = app(GetStudyOverviewAction::class)->handle(
             userId: $user->id,
             now: $now,
-            deckId: $deck->id,
+            filters: new StudyCardFilters(deckId: $deck->id),
         );
 
         $this->assertSame(0, $overview['due_count']);

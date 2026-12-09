@@ -20,19 +20,17 @@ class StartStudySessionAction
         int $userId,
         ?string $timeZone = null,
         ?Carbon $now = null,
-        ?string $deckId = null,
-        ?string $courseId = null,
+        StudyCardFilters $filters = new StudyCardFilters,
     ): StartStudySessionResult {
         $now ??= now();
-        $courseId = StudyListScopeFilter::normalizeId($courseId, 'courseId', 'Study session');
-        $deckId = StudyListScopeFilter::normalizeId($deckId, 'deckId', 'Study session');
+        $courseId = StudyListScopeFilter::normalizeId($filters->courseId, 'courseId', 'Study session');
+        $deckId = StudyListScopeFilter::normalizeId($filters->deckId, 'deckId', 'Study session');
 
         $overview = $this->getStudyOverview->handle(
             userId: $userId,
             timeZone: $timeZone,
             now: $now,
-            deckId: $deckId,
-            courseId: $courseId,
+            filters: new StudyCardFilters($deckId, $courseId),
         );
 
         $cards = $this->dueCards($userId, $now, $courseId, $deckId);

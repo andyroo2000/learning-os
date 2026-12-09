@@ -27,6 +27,10 @@ enum StudyMasteryLevel: string
      */
     public static function fromFsrs(CardStudyStatus $status, ?array $schedulerState): self
     {
+        if (($schedulerState['mastery_hold'] ?? null) === self::Apprentice->value) {
+            return self::Apprentice;
+        }
+
         if (in_array($status, [
             CardStudyStatus::New,
             CardStudyStatus::Learning,

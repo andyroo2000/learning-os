@@ -6,6 +6,7 @@ use App\Domain\Courses\Models\Course;
 use App\Domain\Flashcards\Enums\CardStudyStatus;
 use App\Domain\Study\Actions\StartStudyLessonAction;
 use App\Domain\Study\Actions\StartStudySessionAction;
+use App\Domain\Study\Actions\StudyCardFilters;
 use App\Domain\Study\Models\StudySettings;
 use App\Http\Resources\Study\StudySessionResource;
 use App\Models\User;
@@ -79,7 +80,7 @@ class StartStudySessionContractActionTest extends TestCase
 
         app(StartStudySessionAction::class)->handle(
             userId: User::factory()->create()->id,
-            deckId: '   ',
+            filters: new StudyCardFilters(deckId: '   '),
         );
     }
 
@@ -90,7 +91,7 @@ class StartStudySessionContractActionTest extends TestCase
 
         app(StartStudySessionAction::class)->handle(
             userId: User::factory()->create()->id,
-            deckId: 'not-a-ulid',
+            filters: new StudyCardFilters(deckId: 'not-a-ulid'),
         );
     }
 
@@ -101,7 +102,7 @@ class StartStudySessionContractActionTest extends TestCase
 
         app(StartStudySessionAction::class)->handle(
             userId: User::factory()->create()->id,
-            courseId: '   ',
+            filters: new StudyCardFilters(courseId: '   '),
         );
     }
 
@@ -112,7 +113,7 @@ class StartStudySessionContractActionTest extends TestCase
 
         app(StartStudySessionAction::class)->handle(
             userId: User::factory()->create()->id,
-            courseId: 'not-a-ulid',
+            filters: new StudyCardFilters(courseId: 'not-a-ulid'),
         );
     }
 

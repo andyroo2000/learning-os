@@ -67,12 +67,12 @@ class StoreStudyReviewController extends Controller
 
         if ($card === null) {
             $overview = StudyOverviewCompatibilityResource::make(
-                $getStudyOverview->handle(
+                $getStudyOverview->summary(
                     userId: $userId,
                     timeZone: $request->timeZone($data),
                     deckId: $request->deckId(),
                     courseId: $request->courseId(),
-                    includeGuidance: false,
+
                 ),
             )->resolve($request);
 
@@ -93,12 +93,12 @@ class StoreStudyReviewController extends Controller
             'card' => StudyCardSummaryResource::make($card)->resolve($request),
             // ConvoLab clients may send currentOverview; this adapter recomputes to keep counts authoritative.
             'overview' => StudyOverviewCompatibilityResource::make(
-                $getStudyOverview->handle(
+                $getStudyOverview->summary(
                     userId: $userId,
                     timeZone: $request->timeZone($data),
                     deckId: $request->deckId(),
                     courseId: $request->courseId(),
-                    includeGuidance: false,
+
                 ),
             )->resolve($request),
         ]);

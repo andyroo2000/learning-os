@@ -5,6 +5,7 @@ namespace Tests\Feature\Study;
 use App\Domain\Flashcards\Enums\CardStudyStatus;
 use App\Domain\Study\Actions\StartStudyLessonAction;
 use App\Domain\Study\Actions\StartStudySessionAction;
+use App\Domain\Study\Actions\StudyCardFilters;
 use App\Domain\Study\Models\StudySettings;
 use App\Domain\Study\Results\StartStudySessionResult;
 use App\Models\User;
@@ -63,7 +64,7 @@ class StartStudySessionFilteringActionTest extends TestCase
         $result = app(StartStudySessionAction::class)->handle(
             userId: $user->id,
             now: $now,
-            deckId: strtoupper($deck->id),
+            filters: new StudyCardFilters(deckId: strtoupper($deck->id)),
         );
 
         $this->assertSessionCardIds($result, [$targetDeckCard->id]);
@@ -95,7 +96,7 @@ class StartStudySessionFilteringActionTest extends TestCase
         $result = app(StartStudyLessonAction::class)->handle(
             userId: $user->id,
             now: $now,
-            deckId: $deck->id,
+            filters: new StudyCardFilters(deckId: $deck->id),
         );
 
         $this->assertSessionCardIds($result, [$targetDeckCard->id, $secondTargetDeckCard->id]);
@@ -117,7 +118,7 @@ class StartStudySessionFilteringActionTest extends TestCase
         $result = app(StartStudySessionAction::class)->handle(
             userId: $user->id,
             now: $now,
-            deckId: $otherDeck->id,
+            filters: new StudyCardFilters(deckId: $otherDeck->id),
         );
 
         $this->assertTrue($result->cards->isEmpty());

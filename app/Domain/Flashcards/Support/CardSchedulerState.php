@@ -46,18 +46,18 @@ final class CardSchedulerState
         $now ??= now();
         $dueAt ??= $now;
 
-        return self::serialize(
-            dueAt: $dueAt,
-            stability: self::DEFAULT_STABILITY,
-            difficulty: self::DEFAULT_DIFFICULTY,
-            elapsedDays: 0,
-            scheduledDays: self::scheduledDays($dueAt, $now),
-            learningSteps: 0,
-            reps: 0,
-            lapses: 0,
-            state: self::stateForStudyStatus($studyStatus),
-            lastReview: null,
-        );
+        return [
+            'due' => $dueAt->toJSON(),
+            'stability' => self::DEFAULT_STABILITY,
+            'difficulty' => self::DEFAULT_DIFFICULTY,
+            'elapsed_days' => 0,
+            'scheduled_days' => self::scheduledDays($dueAt, $now),
+            'learning_steps' => 0,
+            'reps' => 0,
+            'lapses' => 0,
+            'state' => self::stateForStudyStatus($studyStatus),
+            'last_review' => null,
+        ];
     }
 
     /**
@@ -73,20 +73,19 @@ final class CardSchedulerState
         $existingDue = self::due($existing);
         $dueIsUnchanged = $existingDue !== null && $existingDue->equalTo($dueAt);
 
-        return self::serialize(
-            dueAt: $dueAt,
-            stability: self::numeric($existing, 'stability', self::DEFAULT_STABILITY),
-            difficulty: self::numeric($existing, 'difficulty', self::DEFAULT_DIFFICULTY),
-            elapsedDays: self::integer($existing, 'elapsed_days', 0),
-            scheduledDays: $dueIsUnchanged
-                ? self::integer($existing, 'scheduled_days', self::scheduledDays($dueAt, $now))
-                : self::scheduledDays($dueAt, $now),
-            learningSteps: self::integer($existing, 'learning_steps', 0),
-            reps: self::integer($existing, 'reps', 0),
-            lapses: self::integer($existing, 'lapses', 0),
-            state: self::stateForStudyStatus($studyStatus),
-            lastReview: self::lastReview($existing),
-        );
+        $state = self::fresh($studyStatus, $dueAt, $now);
+        foreach (['stability', 'difficulty'] as $key) {
+            $state[$key] = self::numeric($existing, $key, $state[$key]);
+        }
+        foreach (['elapsed_days', 'learning_steps', 'reps', 'lapses'] as $key) {
+            $state[$key] = self::integer($existing, $key, 0);
+        }
+        if ($dueIsUnchanged) {
+            $state['scheduled_days'] = self::integer($existing, 'scheduled_days', $state['scheduled_days']);
+        }
+        $state['last_review'] = self::lastReview($existing)?->toJSON();
+
+        return $state + array_intersect_key($existing ?? [], ['mastery_hold' => true]);
     }
 
     /**
@@ -123,35 +122,6 @@ final class CardSchedulerState
             CardStudyStatus::Buried => self::STATE_REVIEW,
             CardStudyStatus::Relearning => self::STATE_RELEARNING,
         };
-    }
-
-    /**
-     * @return array<string, int|float|string|null>
-     */
-    private static function serialize(
-        Carbon $dueAt,
-        int|float $stability,
-        int|float $difficulty,
-        int $elapsedDays,
-        int $scheduledDays,
-        int $learningSteps,
-        int $reps,
-        int $lapses,
-        int $state,
-        ?Carbon $lastReview,
-    ): array {
-        return [
-            'due' => $dueAt->toJSON(),
-            'stability' => $stability,
-            'difficulty' => $difficulty,
-            'elapsed_days' => $elapsedDays,
-            'scheduled_days' => $scheduledDays,
-            'learning_steps' => $learningSteps,
-            'reps' => $reps,
-            'lapses' => $lapses,
-            'state' => $state,
-            'last_review' => $lastReview?->toJSON(),
-        ];
     }
 
     /**

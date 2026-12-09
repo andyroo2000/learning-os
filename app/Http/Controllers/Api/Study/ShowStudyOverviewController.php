@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Study;
 
 use App\Domain\Study\Actions\GetStudyOverviewAction;
+use App\Domain\Study\Actions\StudyCardFilters;
 use App\Domain\Study\ClozeQueue\ClozeStudyQueues;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Study\ShowStudyOverviewRequest;
@@ -26,8 +27,7 @@ class ShowStudyOverviewController extends Controller
             $getStudyOverview->handle(
                 userId: AuthenticatedUser::id($request),
                 timeZone: $request->timeZone(),
-                deckId: $request->deckId(),
-                courseId: $request->courseId(),
+                filters: new StudyCardFilters($request->deckId(), $request->courseId()),
             ),
         )->response()->setStatusCode(200);
     }

@@ -6,6 +6,7 @@ use App\Domain\Courses\Models\Course;
 use App\Domain\Flashcards\Enums\CardSelectionPolicy;
 use App\Domain\Flashcards\Enums\CardStudyStatus;
 use App\Domain\Study\Actions\GetStudyOverviewAction;
+use App\Domain\Study\Actions\StudyCardFilters;
 use App\Domain\Study\Models\StudyImportJob;
 use App\Domain\Study\Models\StudySettings;
 use App\Domain\Vocabulary\Enums\VocabVariantStatus;
@@ -178,18 +179,10 @@ class GetStudyOverviewActionTest extends TestCase
         $overview = app(GetStudyOverviewAction::class)->handle(
             userId: $user->id,
             now: $now,
-            deckId: strtoupper($deck->id),
+            filters: new StudyCardFilters(deckId: strtoupper($deck->id)),
         );
 
-        $this->assertSame(0, $overview['due_count']);
-        $this->assertSame(2, $overview['new_count']);
-        $this->assertSame(1, $overview['new_cards_introduced_today']);
-        $this->assertSame(1, $overview['new_cards_available_today']);
-        $this->assertSame(0, $overview['learning_count']);
-        $this->assertSame(1, $overview['review_count']);
-        $this->assertSame(1, $overview['suspended_count']);
-        $this->assertSame(4, $overview['total_cards']);
-        $this->assertSame($nextDueAt->toJSON(), $overview['next_due_at']);
+        $this->assertFilteredOverview($overview, $nextDueAt, newCount: 2, total: 4);
     }
 
     public function test_it_filters_overview_counts_by_course_id_for_direct_callers(): void
@@ -223,17 +216,22 @@ class GetStudyOverviewActionTest extends TestCase
         $overview = app(GetStudyOverviewAction::class)->handle(
             userId: $user->id,
             now: $now,
-            courseId: strtoupper($course->id),
+            filters: new StudyCardFilters(courseId: strtoupper($course->id)),
         );
 
+        $this->assertFilteredOverview($overview, $nextDueAt, newCount: 1, total: 3);
+    }
+
+    private function assertFilteredOverview(array $overview, Carbon $nextDueAt, int $newCount, int $total): void
+    {
         $this->assertSame(0, $overview['due_count']);
-        $this->assertSame(1, $overview['new_count']);
+        $this->assertSame($newCount, $overview['new_count']);
         $this->assertSame(1, $overview['new_cards_introduced_today']);
         $this->assertSame(1, $overview['new_cards_available_today']);
         $this->assertSame(0, $overview['learning_count']);
         $this->assertSame(1, $overview['review_count']);
         $this->assertSame(1, $overview['suspended_count']);
-        $this->assertSame(3, $overview['total_cards']);
+        $this->assertSame($total, $overview['total_cards']);
         $this->assertSame($nextDueAt->toJSON(), $overview['next_due_at']);
     }
 
@@ -422,7 +420,7 @@ class GetStudyOverviewActionTest extends TestCase
         $overview = app(GetStudyOverviewAction::class)->handle(
             userId: $user->id,
             now: $now,
-            deckId: $otherDeck->id,
+            filters: new StudyCardFilters(deckId: $otherDeck->id),
         );
 
         $this->assertSame(0, $overview['due_count']);
@@ -455,7 +453,7 @@ class GetStudyOverviewActionTest extends TestCase
 
         app(GetStudyOverviewAction::class)->handle(
             userId: User::factory()->create()->id,
-            deckId: '   ',
+            filters: new StudyCardFilters(deckId: '   '),
         );
     }
 
@@ -466,7 +464,7 @@ class GetStudyOverviewActionTest extends TestCase
 
         app(GetStudyOverviewAction::class)->handle(
             userId: User::factory()->create()->id,
-            deckId: 'not-a-ulid',
+            filters: new StudyCardFilters(deckId: 'not-a-ulid'),
         );
     }
 
@@ -477,7 +475,7 @@ class GetStudyOverviewActionTest extends TestCase
 
         app(GetStudyOverviewAction::class)->handle(
             userId: User::factory()->create()->id,
-            courseId: '   ',
+            filters: new StudyCardFilters(courseId: '   '),
         );
     }
 
@@ -488,7 +486,7 @@ class GetStudyOverviewActionTest extends TestCase
 
         app(GetStudyOverviewAction::class)->handle(
             userId: User::factory()->create()->id,
-            courseId: 'not-a-ulid',
+            filters: new StudyCardFilters(courseId: 'not-a-ulid'),
         );
     }
 }

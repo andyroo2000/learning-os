@@ -33,12 +33,12 @@ class PerformStudyCardActionController extends Controller
             'card' => StudyCardSummaryResource::make($result->card)->resolve($request),
             // ConvoLab clients may send currentOverview; this adapter recomputes to keep counts authoritative.
             'overview' => StudyOverviewCompatibilityResource::make(
-                $getStudyOverview->handle(
+                $getStudyOverview->summary(
                     userId: $userId,
                     timeZone: $request->timeZone(),
                     deckId: $request->deckId(),
                     courseId: $request->courseId(),
-                    includeGuidance: false,
+
                 ),
             )->resolve($request),
         ]);

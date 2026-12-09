@@ -3,8 +3,8 @@
 namespace App\Domain\Study\ClozeOffline;
 
 use App\Domain\Flashcards\Enums\CardStudyStatus;
-use App\Domain\Flashcards\Support\FsrsReviewScheduler;
 use App\Domain\Reviews\Enums\CardReviewRating;
+use App\Domain\Study\ReviewMasterySchedule;
 use Illuminate\Support\Carbon;
 
 final class ClozeScheduleTransition
@@ -12,7 +12,7 @@ final class ClozeScheduleTransition
     public static function review(array $before, string $rating, Carbon $at, bool $cap): array
     {
         $status = CardStudyStatus::from($before['study_status']);
-        $schedule = FsrsReviewScheduler::review($before['scheduler_state'], $status, CardReviewRating::from($rating), $at);
+        $schedule = ReviewMasterySchedule::review($before['scheduler_state'], $status, CardReviewRating::from($rating), $at);
         if ($cap && $schedule['dueAt']->gt($at->copy()->addDays(7))) {
             $schedule['dueAt'] = $at->copy()->addDays(7);
             $schedule['schedulerState']['due'] = $schedule['dueAt']->toJSON();

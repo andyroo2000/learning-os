@@ -4,10 +4,10 @@ namespace App\Domain\Reviews\Support;
 
 use App\Domain\Flashcards\Enums\CardStudyStatus;
 use App\Domain\Flashcards\Models\Card;
-use App\Domain\Flashcards\Support\FsrsReviewScheduler;
 use App\Domain\Flashcards\Sync\CardSyncPayload;
 use App\Domain\Reviews\Enums\CardReviewRating;
 use App\Domain\Study\ClozePilot\ClozeIntervalCap;
+use App\Domain\Study\ReviewMasterySchedule;
 use App\Domain\Sync\Data\RecordSyncFeedEntryData;
 use App\Domain\Sync\Enums\SyncFeedOperation;
 use Illuminate\Support\Carbon;
@@ -77,7 +77,7 @@ trait AppliesLockedCardStudyReview
 
     private function scheduleLockedReview(Card $card, CardReviewRating $rating, Carbon $reviewedAt, ?string $reviewEventId = null): array
     {
-        $schedule = FsrsReviewScheduler::review(
+        $schedule = ReviewMasterySchedule::review(
             schedulerState: $card->scheduler_state,
             studyStatus: $card->study_status ?? CardStudyStatus::New,
             rating: $rating,

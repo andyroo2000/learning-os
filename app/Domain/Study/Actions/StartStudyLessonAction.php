@@ -22,10 +22,9 @@ class StartStudyLessonAction
         int $userId,
         ?string $timeZone = null,
         ?Carbon $now = null,
-        ?string $deckId = null,
-        ?string $courseId = null,
+        StudyCardFilters $filters = new StudyCardFilters,
     ): StartStudySessionResult {
-        return $this->start($userId, compact('timeZone', 'now', 'deckId', 'courseId'));
+        return $this->start($userId, ['timeZone' => $timeZone, 'now' => $now, 'deckId' => $filters->deckId, 'courseId' => $filters->courseId]);
     }
 
     public function fromPile(int $userId, string $pileId, array $scope = []): StartStudySessionResult
@@ -45,8 +44,7 @@ class StartStudyLessonAction
             userId: $userId,
             timeZone: $timeZone,
             now: $now,
-            deckId: $deckId,
-            courseId: $courseId,
+            filters: new StudyCardFilters($deckId, $courseId),
         );
         $limit = (int) $overview['lesson_batch_size'];
 

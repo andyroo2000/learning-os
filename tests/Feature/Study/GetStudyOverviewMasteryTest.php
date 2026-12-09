@@ -3,10 +3,12 @@
 namespace Tests\Feature\Study;
 
 use App\Domain\Flashcards\Enums\CardStudyStatus;
+use App\Domain\Flashcards\Models\Card;
 use App\Domain\Flashcards\Models\Deck;
 use App\Domain\Reviews\Enums\CardReviewRating;
 use App\Domain\Reviews\Models\CardReviewEvent;
 use App\Domain\Study\Actions\GetStudyOverviewAction;
+use App\Domain\Study\Actions\StudyCardFilters;
 use App\Domain\Study\Models\StudySettings;
 use App\Domain\Vocabulary\Enums\VocabVariantStatus;
 use App\Models\User;
@@ -42,6 +44,11 @@ class GetStudyOverviewMasteryTest extends TestCase
             'due_at' => $now->copy()->addMinutes(10),
         ]);
 
+        $this->cardWithStudyStatus($deck, CardStudyStatus::Review, [
+            'scheduler_state' => ['stability' => 8, 'mastery_hold' => 'apprentice'],
+            'due_at' => $now->copy()->addDays(8),
+        ]);
+
         for ($review = 0; $review < 30; $review++) {
             CardReviewEvent::factory()->for($guruCard, 'card')->create([
                 'rating' => $review < 10 ? CardReviewRating::Again : CardReviewRating::Good,
@@ -52,7 +59,7 @@ class GetStudyOverviewMasteryTest extends TestCase
         $overview = app(GetStudyOverviewAction::class)->handle(userId: $user->id, now: $now);
 
         $this->assertSame([
-            'apprentice' => 1,
+            'apprentice' => 2,
             'guru' => 1,
             'master' => 0,
             'enlightened' => 0,
@@ -65,7 +72,7 @@ class GetStudyOverviewMasteryTest extends TestCase
         $this->assertSame(3, $overview['learning_readiness']['suggested_batch_size']);
         $this->assertSame('Reviews first recommended', $overview['learning_readiness']['display_status']);
         $this->assertSame(
-            'Recent recall is 67% against a 90% target. 1 Apprentice card needs reinforcement, with 2 reviews projected over seven days.',
+            'Recent recall is 67% against a 90% target. 2 Apprentice cards need reinforcement, with 2 reviews projected over seven days.',
             $overview['learning_readiness']['display_summary'],
         );
     }
@@ -74,14 +81,14 @@ class GetStudyOverviewMasteryTest extends TestCase
     {
         $user = User::factory()->create();
         $deck = $this->deckFor($user);
-        $this->seedIncludedCardMasteryFixtures($deck);
+        $grammarCard = $this->seedIncludedCardMasteryFixtures($deck);
         $this->seedExcludedCardMasteryFixtures($user, $deck);
         $this->seedWanikaniMasteryFixtures($user);
 
         $n5 = app(GetStudyOverviewAction::class)->handle(userId: $user->id)['jlpt_mastery']['N5'];
-        $deckN5 = app(GetStudyOverviewAction::class)->handle(userId: $user->id, deckId: $deck->id)['jlpt_mastery']['N5'];
+        $deckN5 = app(GetStudyOverviewAction::class)->handle(userId: $user->id, filters: new StudyCardFilters(deckId: $deck->id))['jlpt_mastery']['N5'];
         $n4 = app(GetStudyOverviewAction::class)->handle(userId: $user->id)['jlpt_mastery']['N4'];
-        $deckN4 = app(GetStudyOverviewAction::class)->handle(userId: $user->id, deckId: $deck->id)['jlpt_mastery']['N4'];
+        $deckN4 = app(GetStudyOverviewAction::class)->handle(userId: $user->id, filters: new StudyCardFilters(deckId: $deck->id))['jlpt_mastery']['N4'];
 
         $this->assertSame(['mastery_percent' => 0, 'known' => 3, 'known_from_cards' => 2, 'known_from_wanikani' => 2, 'known_from_both' => 1, 'matched' => 2, 'covered' => 2, 'total' => 684], $n5['vocabulary']);
         $this->assertSame(['mastery_percent' => 1, 'known' => 1, 'known_from_cards' => 1, 'known_from_wanikani' => 0, 'known_from_both' => 0, 'matched' => 1, 'covered' => 1, 'total' => 77], $n5['grammar']);
@@ -93,6 +100,12 @@ class GetStudyOverviewMasteryTest extends TestCase
         $this->assertSame(['mastery_percent' => 0, 'known' => 0, 'known_from_cards' => 0, 'known_from_wanikani' => 0, 'known_from_both' => 0, 'matched' => 0, 'covered' => 0, 'total' => 640], $deckN4['vocabulary']);
         $this->assertSame(['mastery_percent' => 0, 'known' => 0, 'known_from_cards' => 0, 'known_from_wanikani' => 0, 'known_from_both' => 0, 'matched' => 0, 'covered' => 0, 'total' => 89], $deckN4['grammar']);
         $this->assertArrayNotHasKey('overall', $n4);
+
+        $grammarCard->scheduler_state = [...$grammarCard->scheduler_state, 'mastery_hold' => 'apprentice'];
+        $grammarCard->saveOrFail();
+        $held = app(GetStudyOverviewAction::class)->handle(userId: $user->id)['jlpt_mastery']['N5']['grammar'];
+        $this->assertSame(1, $held['matched']);
+        $this->assertSame(0, $held['known_from_cards']);
     }
 
     public function test_readiness_uses_recall_and_projected_review_time_instead_of_raw_due_count(): void
@@ -207,9 +220,8 @@ class GetStudyOverviewMasteryTest extends TestCase
         DB::flushQueryLog();
 
         try {
-            $overview = app(GetStudyOverviewAction::class)->handle(
+            $overview = app(GetStudyOverviewAction::class)->summary(
                 userId: $user->id,
-                includeGuidance: false,
             );
             $queries = DB::getQueryLog();
         } finally {
@@ -223,7 +235,7 @@ class GetStudyOverviewMasteryTest extends TestCase
         $this->assertCount(2, $queries);
     }
 
-    private function seedIncludedCardMasteryFixtures(Deck $deck): void
+    private function seedIncludedCardMasteryFixtures(Deck $deck): Card
     {
         $weakVocabularyCard = $this->cardWithStudyStatus($deck, CardStudyStatus::Review, [
             'scheduler_state' => ['stability' => 7],
@@ -258,6 +270,8 @@ class GetStudyOverviewMasteryTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+
+        return $grammarCard;
     }
 
     private function seedExcludedCardMasteryFixtures(User $user, Deck $deck): void

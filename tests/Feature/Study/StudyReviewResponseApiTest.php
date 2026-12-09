@@ -92,13 +92,11 @@ class StudyReviewResponseApiTest extends TestCase
             /**
              * @return array<string, mixed>
              */
-            public function handle(
+            public function summary(
                 int $userId,
                 ?string $timeZone = null,
-                ?Carbon $now = null,
                 ?string $deckId = null,
                 ?string $courseId = null,
-                bool $includeGuidance = true,
             ): array {
                 $this->timeZones[] = $timeZone;
 

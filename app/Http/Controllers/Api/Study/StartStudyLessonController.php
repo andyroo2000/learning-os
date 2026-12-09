@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Study;
 
 use App\Domain\Study\Actions\StartStudyLessonAction;
+use App\Domain\Study\Actions\StudyCardFilters;
 use App\Domain\Study\ClozeQueue\ClozeStudyQueues;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Study\StartStudyLessonRequest;
@@ -30,7 +31,7 @@ class StartStudyLessonController extends Controller
         $userId = AuthenticatedUser::id($request);
         $pileId = $request->validated('pileId');
         $result = $pileId === null
-            ? $startStudyLesson->handle(...['userId' => $userId, ...$scope])
+            ? $startStudyLesson->handle($userId, $scope['timeZone'], filters: new StudyCardFilters($scope['deckId'], $scope['courseId']))
             : $startStudyLesson->fromPile($userId, $pileId, $scope);
 
         return StudySessionResource::make($result)->response()->setStatusCode(200);

@@ -6,6 +6,7 @@ use App\Domain\Courses\Models\Course;
 use App\Domain\Flashcards\Enums\CardStudyStatus;
 use App\Domain\Study\Actions\StartStudyLessonAction;
 use App\Domain\Study\Actions\StartStudySessionAction;
+use App\Domain\Study\Actions\StudyCardFilters;
 use App\Domain\Study\Models\StudySettings;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -42,7 +43,7 @@ class StartStudySessionCourseFilteringActionTest extends TestCase
         $result = app(StartStudySessionAction::class)->handle(
             userId: $user->id,
             now: $now,
-            courseId: strtoupper($course->id),
+            filters: new StudyCardFilters(courseId: strtoupper($course->id)),
         );
 
         $this->assertSame(
@@ -81,7 +82,7 @@ class StartStudySessionCourseFilteringActionTest extends TestCase
         $result = app(StartStudyLessonAction::class)->handle(
             userId: $user->id,
             now: $now,
-            courseId: $course->id,
+            filters: new StudyCardFilters(courseId: $course->id),
         );
 
         $this->assertSame(

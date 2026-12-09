@@ -5,9 +5,9 @@ namespace App\Domain\Study\Actions;
 use App\Domain\Flashcards\Enums\CardSelectionPolicy;
 use App\Domain\Flashcards\Enums\CardStudyStatus;
 use App\Domain\Study\Enums\StudyMasteryLevel;
+use App\Domain\Study\MasteryStabilitySql;
 use App\Domain\Study\Models\StudyImportJob;
 use App\Domain\Study\Models\StudySettings;
-use App\Domain\Study\Support\StudyListScopeFilter;
 use App\Domain\Study\Support\StudyOverviewCardsQuery;
 use App\Domain\Study\Support\StudyPileQueue;
 use App\Domain\Vocabulary\Enums\VocabVariantStatus;
@@ -16,7 +16,6 @@ use DateTimeInterface;
 use DateTimeZone;
 use Exception;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use UnexpectedValueException;
 
@@ -35,17 +34,22 @@ class GetStudyOverviewAction
         int $userId,
         ?string $timeZone = null,
         ?Carbon $now = null,
-        ?string $deckId = null,
-        ?string $courseId = null,
-        bool $includeGuidance = true,
+        StudyCardFilters $filters = new StudyCardFilters,
     ): array {
-        $now ??= now();
-        $courseId = StudyListScopeFilter::normalizeId($courseId, 'courseId', 'Study overview');
-        $deckId = StudyListScopeFilter::normalizeId($deckId, 'deckId', 'Study overview');
+        return $this->overview(new StudyOverviewScope($userId, $filters), $timeZone, $now ?? now(), true);
+    }
 
-        $resolvedTimeZone = $this->resolveTimeZone($timeZone);
-        [$dayStart, $dayEnd] = $this->studyDayWindow($now, $resolvedTimeZone);
-        $cardMetrics = $this->cardMetrics($userId, $courseId, $deckId, $now, $dayStart, $dayEnd);
+    /** @return array<string, mixed> */
+    public function summary(int $userId, ?string $timeZone = null, ?string $deckId = null, ?string $courseId = null): array
+    {
+        return $this->overview(new StudyOverviewScope($userId, new StudyCardFilters($deckId, $courseId)), $timeZone, now(), false);
+    }
+
+    private function overview(StudyOverviewScope $scope, ?string $timeZone, Carbon $now, bool $includeGuidance): array
+    {
+        $userId = $scope->userId;
+        $dayWindow = $this->studyDayWindow($now, $this->resolveTimeZone($timeZone));
+        $cardMetrics = $this->cardMetrics($scope, $now, $dayWindow);
         $dueCount = $cardMetrics['due_count'];
         $failedDueCount = $cardMetrics['failed_due_count'];
         $newCount = $cardMetrics['new_count'];
@@ -74,15 +78,15 @@ class GetStudyOverviewAction
             return $overview;
         }
 
-        $masterySpread = $this->masterySpread($userId, $courseId, $deckId);
+        $masterySpread = $this->masterySpread($userId, $scope->courseId, $scope->deckId);
         $overview['mastery_spread'] = $masterySpread;
-        $overview['jlpt_mastery'] = $this->getJlptMastery->handle($userId, $courseId, $deckId);
+        $overview['jlpt_mastery'] = $this->getJlptMastery->handle($userId, $scope->courseId, $scope->deckId);
         $overview['learning_readiness'] = $this->getStudyLearningReadiness->handle(
             new StudyLearningReadinessInput(
                 [
                     'user_id' => $userId,
-                    'course_id' => $courseId,
-                    'deck_id' => $deckId,
+                    'course_id' => $scope->courseId,
+                    'deck_id' => $scope->deckId,
                     'now' => $now,
                 ],
                 [
@@ -154,23 +158,21 @@ class GetStudyOverviewAction
      * }
      */
     private function cardMetrics(
-        int $userId,
-        ?string $courseId,
-        ?string $deckId,
+        StudyOverviewScope $scope,
         Carbon $now,
-        Carbon $dayStart,
-        Carbon $dayEnd,
+        array $dayWindow,
     ): array {
+        [$dayStart, $dayEnd] = $dayWindow;
         $statuses = $this->cardMetricStatuses();
         $timestamps = [
             'now' => $now->toDateTimeString(),
             'day_start' => $dayStart->toDateTimeString(),
             'day_end' => $dayEnd->toDateTimeString(),
         ];
-        $row = $this->cardsQuery->forUser($userId, $courseId, $deckId)
+        $row = $this->cardsQuery->forUser($scope->userId, $scope->courseId, $scope->deckId)
             ->selectRaw(
                 $this->cardMetricsSql($statuses),
-                $this->cardMetricBindings($userId, $statuses, $timestamps),
+                $this->cardMetricBindings($scope->userId, $statuses, $timestamps),
             )
             ->first();
 
@@ -334,7 +336,7 @@ class GetStudyOverviewAction
      */
     private function masterySpread(int $userId, ?string $courseId, ?string $deckId): array
     {
-        $stability = $this->schedulerStabilityExpression();
+        $stability = MasteryStabilitySql::expression();
         $row = $this->cardsQuery->forUser($userId, $courseId, $deckId)
             ->whereProgressionAvailable()
             // Only introduced, active cards contribute to motivational mastery load.
@@ -363,16 +365,6 @@ class GetStudyOverviewAction
             'enlightened' => (int) $row?->enlightened,
             'burned' => (int) $row?->burned,
         ];
-    }
-
-    private function schedulerStabilityExpression(): string
-    {
-        return match (DB::connection()->getDriverName()) {
-            'sqlite' => "CAST(json_extract(cards.scheduler_state, '$.stability') AS REAL)",
-            'pgsql' => "CAST(cards.scheduler_state->>'stability' AS DOUBLE PRECISION)",
-            'mysql' => "CAST(JSON_UNQUOTE(JSON_EXTRACT(cards.scheduler_state, '$.stability')) AS DECIMAL(20, 6))",
-            default => throw new UnexpectedValueException('Unsupported database driver for study mastery aggregation.'),
-        };
     }
 
     private function aggregateTimestamp(mixed $value, string $label): ?string

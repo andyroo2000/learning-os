@@ -6,10 +6,10 @@ use App\Domain\Flashcards\Enums\CardStudyStatus;
 use App\Domain\Study\Enums\LearningConceptKind;
 use App\Domain\Study\Enums\LearningConceptReviewStatus;
 use App\Domain\Study\Enums\StudyMasteryLevel;
+use App\Domain\Study\MasteryStabilitySql;
 use App\Domain\Vocabulary\Enums\VocabVariantStatus;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use UnexpectedValueException;
 
 final class GetJlptMasteryAction
 {
@@ -18,7 +18,7 @@ final class GetJlptMasteryAction
      */
     public function handle(int $userId, ?string $courseId = null, ?string $deckId = null): array
     {
-        $stability = $this->schedulerStabilityExpression();
+        $stability = MasteryStabilitySql::expression();
         $bestCard = DB::table('card_learning_concepts as links')
             ->join('cards', 'cards.id', '=', 'links.card_id')
             ->join('decks', 'decks.id', '=', 'cards.deck_id')
@@ -125,15 +125,5 @@ final class GetJlptMasteryAction
             'covered' => $matched,
             'total' => $total,
         ];
-    }
-
-    private function schedulerStabilityExpression(): string
-    {
-        return match (DB::connection()->getDriverName()) {
-            'sqlite' => "CAST(json_extract(cards.scheduler_state, '$.stability') AS REAL)",
-            'pgsql' => "CAST(cards.scheduler_state->>'stability' AS DOUBLE PRECISION)",
-            'mysql' => "CAST(JSON_UNQUOTE(JSON_EXTRACT(cards.scheduler_state, '$.stability')) AS DECIMAL(20, 6))",
-            default => throw new UnexpectedValueException('Unsupported database driver for JLPT mastery aggregation.'),
-        };
     }
 }

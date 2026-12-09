@@ -7,6 +7,7 @@ use App\Domain\Flashcards\Models\Card;
 use App\Domain\Flashcards\Support\NewCardQueueOrdering;
 use App\Domain\Study\Actions\BuildStudyOfflineReserveAction;
 use App\Domain\Study\Actions\GetStudyOverviewAction;
+use App\Domain\Study\Actions\StudyCardFilters;
 use App\Domain\Study\Models\CardIntroductionCohort;
 use App\Domain\Study\Models\StudySettings;
 use App\Domain\Study\Results\StartStudySessionResult;
@@ -92,7 +93,7 @@ final class ClozeStudyQueues
     {
         $now = $scope['now'] ?? now();
         $overview = $this->overview->handle(userId: $userId, timeZone: $scope['timeZone'] ?? null, now: $now,
-            deckId: $scope['deckId'] ?? null, courseId: $scope['courseId'] ?? null);
+            filters: new StudyCardFilters($scope['deckId'] ?? null, $scope['courseId'] ?? null));
 
         return ClozeQueueOverview::merge($overview, $snapshot, compact('userId', 'now'));
     }

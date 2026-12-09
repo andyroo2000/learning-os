@@ -31,11 +31,10 @@ class PerformCardStudyActionController extends Controller
 
         return CardStudyActionResource::make((object) [
             'card' => $result->card,
-            'overview' => $getStudyOverview->handle(
+            'overview' => $getStudyOverview->summary(
                 userId: AuthenticatedUser::id($request),
                 timeZone: $data['time_zone'] ?? null,
                 deckId: $request->deckId(),
-                includeGuidance: false,
             ),
         ])
             ->response()

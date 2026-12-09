@@ -6,6 +6,7 @@ use App\Domain\Flashcards\Enums\CardStudyStatus;
 use App\Domain\Flashcards\Models\Deck;
 use App\Domain\Study\Actions\StartStudyLessonAction;
 use App\Domain\Study\Actions\StartStudySessionAction;
+use App\Domain\Study\Actions\StudyCardFilters;
 use App\Domain\Study\Models\StudySettings;
 use App\Domain\Vocabulary\Enums\VocabVariantStatus;
 use App\Models\User;
@@ -238,7 +239,7 @@ class StartStudySessionActionTest extends TestCase
         $result = app(StartStudyLessonAction::class)->handle(
             userId: $user->id,
             now: $now,
-            deckId: $deck->id,
+            filters: new StudyCardFilters(deckId: $deck->id),
         );
 
         $this->assertSame([$targetDeckCard->id], $result->cards->pluck('id')->all());

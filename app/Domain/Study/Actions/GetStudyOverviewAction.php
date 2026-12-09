@@ -36,13 +36,13 @@ class GetStudyOverviewAction
         ?Carbon $now = null,
         StudyCardFilters $filters = new StudyCardFilters,
     ): array {
-        return $this->overview(new StudyOverviewScope($userId, $filters->courseId, $filters->deckId), $timeZone, $now ?? now(), true);
+        return $this->overview(new StudyOverviewScope($userId, $filters), $timeZone, $now ?? now(), true);
     }
 
     /** @return array<string, mixed> */
     public function summary(int $userId, ?string $timeZone = null, ?string $deckId = null, ?string $courseId = null): array
     {
-        return $this->overview(new StudyOverviewScope($userId, $courseId, $deckId), $timeZone, now(), false);
+        return $this->overview(new StudyOverviewScope($userId, new StudyCardFilters($deckId, $courseId)), $timeZone, now(), false);
     }
 
     private function overview(StudyOverviewScope $scope, ?string $timeZone, Carbon $now, bool $includeGuidance): array

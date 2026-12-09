@@ -2,6 +2,7 @@
 
 namespace App\Domain\Study;
 
+use App\Domain\Study\Enums\StudyMasteryLevel;
 use Illuminate\Support\Facades\DB;
 use UnexpectedValueException;
 
@@ -17,6 +18,8 @@ final class MasteryStabilitySql
         };
         $hold = DB::connection()->getQueryGrammar()->wrap('cards.scheduler_state->mastery_hold');
 
-        return "CASE WHEN {$hold} = 'apprentice' THEN 0 ELSE {$stability} END";
+        $apprentice = StudyMasteryLevel::Apprentice->value;
+
+        return "CASE WHEN {$hold} = '{$apprentice}' THEN 0 ELSE {$stability} END";
     }
 }

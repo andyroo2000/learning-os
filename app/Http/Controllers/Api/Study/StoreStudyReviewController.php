@@ -72,7 +72,6 @@ class StoreStudyReviewController extends Controller
                     timeZone: $request->timeZone($data),
                     deckId: $request->deckId(),
                     courseId: $request->courseId(),
-
                 ),
             )->resolve($request);
 
@@ -98,7 +97,6 @@ class StoreStudyReviewController extends Controller
                     timeZone: $request->timeZone($data),
                     deckId: $request->deckId(),
                     courseId: $request->courseId(),
-
                 ),
             )->resolve($request),
         ]);

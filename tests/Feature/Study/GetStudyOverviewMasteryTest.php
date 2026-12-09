@@ -3,6 +3,7 @@
 namespace Tests\Feature\Study;
 
 use App\Domain\Flashcards\Enums\CardStudyStatus;
+use App\Domain\Flashcards\Models\Card;
 use App\Domain\Flashcards\Models\Deck;
 use App\Domain\Reviews\Enums\CardReviewRating;
 use App\Domain\Reviews\Models\CardReviewEvent;
@@ -80,7 +81,7 @@ class GetStudyOverviewMasteryTest extends TestCase
     {
         $user = User::factory()->create();
         $deck = $this->deckFor($user);
-        $this->seedIncludedCardMasteryFixtures($deck);
+        $grammarCard = $this->seedIncludedCardMasteryFixtures($deck);
         $this->seedExcludedCardMasteryFixtures($user, $deck);
         $this->seedWanikaniMasteryFixtures($user);
 
@@ -99,6 +100,12 @@ class GetStudyOverviewMasteryTest extends TestCase
         $this->assertSame(['mastery_percent' => 0, 'known' => 0, 'known_from_cards' => 0, 'known_from_wanikani' => 0, 'known_from_both' => 0, 'matched' => 0, 'covered' => 0, 'total' => 640], $deckN4['vocabulary']);
         $this->assertSame(['mastery_percent' => 0, 'known' => 0, 'known_from_cards' => 0, 'known_from_wanikani' => 0, 'known_from_both' => 0, 'matched' => 0, 'covered' => 0, 'total' => 89], $deckN4['grammar']);
         $this->assertArrayNotHasKey('overall', $n4);
+
+        $grammarCard->scheduler_state = [...$grammarCard->scheduler_state, 'mastery_hold' => 'apprentice'];
+        $grammarCard->saveOrFail();
+        $held = app(GetStudyOverviewAction::class)->handle(userId: $user->id)['jlpt_mastery']['N5']['grammar'];
+        $this->assertSame(1, $held['matched']);
+        $this->assertSame(0, $held['known_from_cards']);
     }
 
     public function test_readiness_uses_recall_and_projected_review_time_instead_of_raw_due_count(): void
@@ -215,7 +222,6 @@ class GetStudyOverviewMasteryTest extends TestCase
         try {
             $overview = app(GetStudyOverviewAction::class)->summary(
                 userId: $user->id,
-
             );
             $queries = DB::getQueryLog();
         } finally {
@@ -229,7 +235,7 @@ class GetStudyOverviewMasteryTest extends TestCase
         $this->assertCount(2, $queries);
     }
 
-    private function seedIncludedCardMasteryFixtures(Deck $deck): void
+    private function seedIncludedCardMasteryFixtures(Deck $deck): Card
     {
         $weakVocabularyCard = $this->cardWithStudyStatus($deck, CardStudyStatus::Review, [
             'scheduler_state' => ['stability' => 7],
@@ -264,6 +270,8 @@ class GetStudyOverviewMasteryTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+
+        return $grammarCard;
     }
 
     private function seedExcludedCardMasteryFixtures(User $user, Deck $deck): void

@@ -51,7 +51,6 @@ trait RespondsToStudyReviewUndo
                     timeZone: $request->timeZone(),
                     deckId: $request->deckId(),
                     courseId: $request->courseId(),
-
                 ),
             )->resolve($request),
         ]);

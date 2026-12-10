@@ -49,6 +49,21 @@ class ClozePlaybackTest extends TestCase
         $this->postJson($url, $input)->assertNotFound();
     }
 
+    public function test_online_reveal_accepts_at_most_one_second_of_clock_skew(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-07T12:00:00.123Z'));
+        $target = $this->pilot()['target'];
+        $attempt = $this->beginPilot($target->id);
+        $this->actOnPilot($target->id, $attempt['id'], 'reveal')->assertOk();
+        $url = $this->url($target->id, $attempt['id']);
+        $this->postJson($url, ['surface' => 'answer', 'playedAt' => now()->subMilliseconds(1001)->toJSON()])
+            ->assertConflict()->assertJsonPath('reason', 'playback_outside_review');
+        $this->postJson($url, ['surface' => 'answer', 'playedAt' => now()->addSeconds(31)->toJSON()])
+            ->assertConflict()->assertJsonPath('reason', 'playback_unavailable');
+        $this->postJson($url, ['surface' => 'answer', 'playedAt' => now()->subSecond()->toJSON()])->assertOk();
+        $this->assertDatabaseHas('cloze_exposure_events', ['kind' => 'answer_audio', 'occurred_at' => now()->format('Y-m-d H:i:s.v')]);
+    }
+
     public function test_late_playback_invalidates_a_primed_sibling_and_retries_original_acknowledgement(): void
     {
         $this->travelTo(Carbon::parse('2026-12-07T12:00:00.123Z'));

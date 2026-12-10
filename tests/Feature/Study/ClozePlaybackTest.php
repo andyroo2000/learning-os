@@ -25,11 +25,13 @@ class ClozePlaybackTest extends TestCase
         $target = $fixture['target'];
         $attempt = $this->beginPilot($target->id);
         $url = $this->url($target->id, $attempt['id']);
-        $input = ['surface' => 'answer', 'playedAt' => now()->toJSON()];
+        $input = ['surface' => 'answer', 'playedAt' => now()->subMilliseconds(43)->toJSON()];
         $this->postJson($url, $input)->assertConflict();
         $this->actOnPilot($target->id, $attempt['id'], 'reveal')->assertOk();
         $response = $this->postJson($url, $input)->assertOk()->json();
         $receipt = ClozePlaybackReceipt::query()->sole();
+        $this->assertSame($input['playedAt'], $receipt->input['playedAt']);
+        $this->assertDatabaseHas('cloze_exposure_events', ['kind' => 'answer_audio', 'occurred_at' => now()->format('Y-m-d H:i:s.v')]);
         $receipt->input = array_reverse($receipt->input, true);
         $receipt->saveOrFail();
         $ledger = DB::table('cloze_exposure_events')->orderBy('id')->get();
@@ -45,6 +47,21 @@ class ClozePlaybackTest extends TestCase
         $this->postJson(str_replace($attempt['id'], $otherAttempt, $url), $input)->assertConflict()->assertJsonPath('reason', 'playback_changed');
         $this->actingAs(User::factory()->create());
         $this->postJson($url, $input)->assertNotFound();
+    }
+
+    public function test_online_reveal_accepts_at_most_one_second_of_clock_skew(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-07T12:00:00.123Z'));
+        $target = $this->pilot()['target'];
+        $attempt = $this->beginPilot($target->id);
+        $this->actOnPilot($target->id, $attempt['id'], 'reveal')->assertOk();
+        $url = $this->url($target->id, $attempt['id']);
+        $this->postJson($url, ['surface' => 'answer', 'playedAt' => now()->subMilliseconds(1001)->toJSON()])
+            ->assertConflict()->assertJsonPath('reason', 'playback_outside_review');
+        $this->postJson($url, ['surface' => 'answer', 'playedAt' => now()->addSeconds(31)->toJSON()])
+            ->assertConflict()->assertJsonPath('reason', 'playback_unavailable');
+        $this->postJson($url, ['surface' => 'answer', 'playedAt' => now()->subSecond()->toJSON()])->assertOk();
+        $this->assertDatabaseHas('cloze_exposure_events', ['kind' => 'answer_audio', 'occurred_at' => now()->format('Y-m-d H:i:s.v')]);
     }
 
     public function test_late_playback_invalidates_a_primed_sibling_and_retries_original_acknowledgement(): void

@@ -28,6 +28,8 @@ class ClozeOfflinePlaybackTest extends TestCase
             'shownAt' => now()->toJSON(), 'revealedAt' => now()->toJSON(), 'timeZone' => $target->time_zone];
         $this->postJson($base.'/offline/'.$leaseId.'/events', $event)->assertOk();
         $url = $base.'/attempts/'.$attemptId.'/audio/'.strtolower((string) Str::ulid());
+        $this->postJson($url, ['surface' => 'answer', 'playedAt' => now()->subMillisecond()->toJSON()])
+            ->assertConflict()->assertJsonPath('reason', 'playback_outside_review');
         $playedAt = now()->addSeconds(2)->toJSON();
         $this->travelTo(Carbon::parse($lease['expiresAt'])->addDay());
         $input = ['surface' => 'answer', 'playedAt' => $playedAt];
@@ -48,6 +50,7 @@ class ClozeOfflinePlaybackTest extends TestCase
     public function test_prompt_audio_is_allowed_only_when_it_exists_on_the_frozen_prompt(): void
     {
         $fixture = $this->pilot();
+        $this->travelTo(Carbon::parse('2026-12-07T12:00:00.123Z'));
         $card = $fixture['recognition'];
         $reference = ['url' => '/api/media/audio.mp3', 'source' => 'imported'];
         $card->prompt_json = ['type' => 'audio', 'cueAudio' => $reference];
@@ -56,8 +59,8 @@ class ClozeOfflinePlaybackTest extends TestCase
         $id = strtolower((string) Str::ulid());
         $this->postJson($base.'/activities/'.$id, ['kind' => 'practice', 'cardId' => $card->id])->assertOk();
         $url = $base.'/attempts/'.$id.'/audio/'.strtolower((string) Str::ulid());
-        $this->postJson($url, ['surface' => 'prompt', 'playedAt' => now()->toJSON()])->assertOk();
-        $this->assertSame(1, DB::table('cloze_exposure_events')->where('kind', 'prompt_audio')->count());
+        $this->postJson($url, ['surface' => 'prompt', 'playedAt' => now()->subMilliseconds(43)->toJSON()])->assertOk();
+        $this->assertDatabaseHas('cloze_exposure_events', ['kind' => 'prompt_audio', 'occurred_at' => now()->format('Y-m-d H:i:s.v')]);
         $this->assertDatabaseCount('card_review_events', 0);
     }
 }

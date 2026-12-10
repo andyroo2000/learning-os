@@ -12,18 +12,20 @@ final class ClozePlaybackWindow
         $at = Carbon::parse($input['playedAt']);
         $answer = $input['surface'] === 'answer';
         $start = $answer ? $attempt->revealed_at : $attempt->shown_at;
-        if (! self::withinWindow($start, $at)
-            || ! self::hasMedia($attempt->card_snapshot, $answer)) {
-            throw new ClozePilotConflict('playback_unavailable', 'Play audio from the displayed review after its required reveal.');
+        if ($start === null || ! self::hasMedia($attempt->card_snapshot, $answer)) {
+            throw new ClozePilotConflict('playback_outside_review', 'Audio was unavailable on this review surface.');
+        }
+        // Online playback uses the browser clock, while the reveal uses the server clock.
+        $earliest = $attempt->offline_lease_id === null ? $start->copy()->subSecond() : $start;
+        if ($at->lt($earliest)) {
+            throw new ClozePilotConflict('playback_outside_review', 'Audio was played before this review surface was available.');
+        }
+        if ($at->gt(now()->addSeconds(30))) {
+            throw new ClozePilotConflict('playback_unavailable', 'The playback timestamp is ahead of the server clock.');
         }
         self::requireLeaseWindow($attempt, $at);
 
-        return $at;
-    }
-
-    private static function withinWindow(?Carbon $start, Carbon $at): bool
-    {
-        return $start !== null && $at->gte($start) && $at->lte(now()->addSeconds(30));
+        return $at->max($start);
     }
 
     private static function requireLeaseWindow(ClozePilotAttempt $attempt, Carbon $at): void

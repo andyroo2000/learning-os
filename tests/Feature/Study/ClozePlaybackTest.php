@@ -25,11 +25,13 @@ class ClozePlaybackTest extends TestCase
         $target = $fixture['target'];
         $attempt = $this->beginPilot($target->id);
         $url = $this->url($target->id, $attempt['id']);
-        $input = ['surface' => 'answer', 'playedAt' => now()->toJSON()];
+        $input = ['surface' => 'answer', 'playedAt' => now()->subMilliseconds(43)->toJSON()];
         $this->postJson($url, $input)->assertConflict();
         $this->actOnPilot($target->id, $attempt['id'], 'reveal')->assertOk();
         $response = $this->postJson($url, $input)->assertOk()->json();
         $receipt = ClozePlaybackReceipt::query()->sole();
+        $this->assertSame($input['playedAt'], $receipt->input['playedAt']);
+        $this->assertDatabaseHas('cloze_exposure_events', ['kind' => 'answer_audio', 'occurred_at' => now()->format('Y-m-d H:i:s.v')]);
         $receipt->input = array_reverse($receipt->input, true);
         $receipt->saveOrFail();
         $ledger = DB::table('cloze_exposure_events')->orderBy('id')->get();

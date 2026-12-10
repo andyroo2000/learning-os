@@ -24,11 +24,14 @@ class ClozeContextGeneratedContentTest extends TestCase
         ['target' => $target, 'production' => $card] = $this->pilot();
         $context = ClozePilotContext::query()->where('target_id', $target->id)->firstOrFail();
         $sentence = $context->bundle['answer']['restoredText'];
-        $this->mock(FishAudioSpeechGenerator::class)->shouldReceive('generate')->once()
-            ->with($sentence, StudyCardGenerationDefaults::VOICE_ID)->andReturn('generated audio fixture');
         $id = $this->requestGeneration($target->id, $context->id, 'speech');
+        $voice = ClozeContextGeneration::findOrFail($id)->input['voice_id'];
+        $this->assertContains($voice, StudyCardGenerationDefaults::VOICE_IDS);
+        $this->mock(FishAudioSpeechGenerator::class)->shouldReceive('generate')->once()
+            ->with($sentence, $voice)->andReturn('generated audio fixture');
         app(ProcessClozeContextGeneration::class)->handle($id);
         $draft = $context->fresh()->draft;
+        $this->assertSame($voice, $draft['voice_id']);
         $this->assertSame($sentence, $draft['audio_text']);
         $this->assertSame('generated', $draft['audio_source']);
         $this->assertTrue($card->mediaAssets()->whereKey($draft['audio_asset_id'])->exists());

@@ -9,6 +9,7 @@ use App\Domain\Study\ClozePilot\GenerateClozeContextContent;
 use App\Domain\Study\ClozePilot\ProcessClozeContextGeneration;
 use App\Domain\Study\Exceptions\StudyPreviewMediaGenerationException;
 use App\Domain\Study\Results\ClozeGeneratedContextResult;
+use App\Domain\Study\Support\StudyCardGenerationDefaults;
 use App\Jobs\GenerateClozeContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
@@ -46,6 +47,22 @@ class ClozeContextGenerationTest extends TestCase
         $this->assertSame($card->getRawOriginal(), $card->fresh()->getRawOriginal());
         $this->postJson($url, [...$payload, 'kind' => 'speech'])->assertConflict();
         $this->assertDatabaseCount('cloze_pilot_attempts', 0);
+    }
+
+    public function test_speech_defaults_to_a_pool_voice_and_keeps_it_on_request_replay(): void
+    {
+        Bus::fake();
+        ['target' => $target] = $this->pilot();
+        $context = ClozePilotContext::query()->where('target_id', $target->id)->firstOrFail();
+        $context->draft = ['sentence' => '声を聞く。', 'voice_id' => null];
+        $context->saveOrFail();
+        $url = $this->url($target->id, $context->id);
+        $payload = ['id' => strtolower((string) Str::ulid()), 'kind' => 'speech', 'expectedVersion' => 0];
+        $this->postJson($url, $payload)->assertOk();
+        $voice = ClozeContextGeneration::findOrFail($payload['id'])->input['voice_id'];
+        $this->assertContains($voice, StudyCardGenerationDefaults::VOICE_IDS);
+        $this->postJson($url, $payload)->assertOk();
+        $this->assertSame($voice, ClozeContextGeneration::findOrFail($payload['id'])->input['voice_id']);
     }
 
     public function test_late_speech_is_discarded_after_edit(): void

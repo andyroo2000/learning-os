@@ -57,7 +57,7 @@ final class RequestClozeContextGeneration
         if (strip_tags($sentence) !== $sentence || str_contains($sentence, '{{')) {
             throw ValidationException::withMessages(['sentence' => 'Save the full plain-text sentence before generating.']);
         }
-        $voice = $input['voice_id'] ?? StudyCardGenerationDefaults::VOICE_ID;
+        $voice = $input['voice_id'] ?? StudyCardGenerationDefaults::randomVoiceId();
         $normalized = StudyCardGenerationDefaults::normalizeVoiceId($voice);
         if ($normalized === null) {
             throw ValidationException::withMessages(['voice_id' => 'Choose a supported sentence voice.']);

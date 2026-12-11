@@ -116,6 +116,7 @@ class PracticeCatalogTest extends PracticeTestCase
     {
         foreach (StarterObjective::cases() as $objective) {
             $lesson = File::json(resource_path('journal-practice/starters/'.$objective->value.'.json'));
+            $this->assertNotEmpty($lesson['exercise']['rubric']['reinforcement']);
             $this->assertEquals($lesson, PracticeLesson::validate($lesson));
         }
     }

@@ -23,6 +23,7 @@
     "rubric": {
       "objective": "Use に to mark the destination of いく in a polite reply.",
       "modelAnswer": "郵便局[ゆうびんきょく]に行[い]きます。",
+      "reinforcement": "に marks the destination.",
       "alternatives": [],
       "criteria": [
         "The post office is the destination, marked with に, of a form of いく.",

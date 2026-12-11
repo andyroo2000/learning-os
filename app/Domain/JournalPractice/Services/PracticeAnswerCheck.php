@@ -9,6 +9,7 @@ class PracticeAnswerCheck
 {
     public function accepts(array $exercise, string $answer): bool
     {
+        unset($exercise['rubric']['reinforcement']);
         if (app(JevAnswerCheck::class)->accepts($exercise, $answer)) {
             return true;
         }

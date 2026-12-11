@@ -23,6 +23,7 @@
     "rubric": {
       "objective": "Use the irregular polite past of いい to say the concert was good.",
       "modelAnswer": "コンサートはよかったです。",
+      "reinforcement": "よかった is the past form of いい.",
       "alternatives": [],
       "criteria": [
         "Refer to the concert and describe it as good in the past with よかったです.",

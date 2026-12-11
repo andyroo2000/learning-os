@@ -12,12 +12,12 @@ use Illuminate\Support\Str;
 final class PracticeLookahead
 {
     // Call under the session lock. The private slot never makes a session busy or changes its public version.
-    public static function reserve(PracticeSession $session, array &$state): PracticeOperation
+    public static function reserve(PracticeSession $session, array &$state, array $input = ['action' => 'another']): PracticeOperation
     {
         $id = (string) Str::uuid();
         $operation = new PracticeOperation;
         $operation->forceFill(['id' => $id, 'session_id' => $session->id, 'stage' => 'lesson',
-            'input' => ['action' => 'another', 'lookahead' => true], 'status' => 'queued', 'repairs' => 0, 'attempt' => 1])->save();
+            'input' => [...$input, 'lookahead' => true], 'status' => 'queued', 'repairs' => 0, 'attempt' => 1])->save();
         $state['aheadId'] = $id;
         DB::afterCommit(fn () => PracticeDispatch::send($operation));
 
@@ -29,7 +29,7 @@ final class PracticeLookahead
         if (isset($state['aheadId']) || PracticeState::isFull($state, 1)) {
             return;
         }
-        if (in_array($state['phase'], ['exercise', 'feedback'], true)) {
+        if (in_array($state['phase'], ['explanation', 'exercise', 'feedback'], true)) {
             self::reserve($session, $state);
         }
     }
@@ -42,7 +42,7 @@ final class PracticeLookahead
         }
     }
 
-    private static function usable(?PracticeOperation $ahead): bool
+    public static function usable(?PracticeOperation $ahead): bool
     {
         return match ($ahead?->status) {
             'queued', 'running' => true,
@@ -63,10 +63,15 @@ final class PracticeLookahead
         if (! self::usable($ahead)) {
             $ahead = self::reserve($session, $state);
         }
+        self::consume($session, $state, $ahead);
+    }
+
+    public static function consume(PracticeSession $session, array $state, PracticeOperation $ahead): void
+    {
         unset($state['aheadId']);
         $pending = $ahead->id;
         if ($ahead->status === 'done') {
-            $state = PracticeResult::lesson($state, $ahead->draft['lesson'], 'another');
+            $state = PracticeResult::lesson($state, $ahead->draft['lesson'], $ahead->input['action']);
             self::refill($session, $state);
             $pending = null;
         }

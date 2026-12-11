@@ -11,6 +11,10 @@ final class PracticeContext
     {
         $session = $operation->session;
         $state = $session->state;
+        if (isset($operation->input['starterTopic'])) {
+            $state['topicIds'] = [$operation->input['starterTopic']];
+            $state['topicIndex'] = 0;
+        }
         $context = ['source' => $session->source, 'topic' => PracticeState::topic($state),
             'teaching' => $state['lesson']['teaching'] ?? null, 'exercise' => $state['lesson']['exercise'] ?? null,
             'conversation' => array_slice($state['turns'], -12), 'input' => $operation->input,

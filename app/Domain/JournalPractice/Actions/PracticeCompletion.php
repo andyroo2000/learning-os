@@ -72,7 +72,11 @@ final class PracticeCompletion
             return;
         }
         $state = $this->state($session->state, $current, $output);
-        PracticeLookahead::refill($session, $state);
+        if ($current->stage === 'topics') {
+            PracticeStarter::warm($session, $state);
+        } else {
+            PracticeLookahead::refill($session, $state);
+        }
         $session->forceFill(['state' => $state, 'version' => $session->version + 1, 'pending_id' => null])->save();
     }
 

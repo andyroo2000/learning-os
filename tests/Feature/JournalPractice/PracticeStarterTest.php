@@ -125,7 +125,10 @@ class PracticeStarterTest extends PracticeTestCase
         [$saved, $starter, $public] = $this->returning();
         $copies = fn () => Queue::pushed(GenerateJournalPractice::class, fn ($job) => $job->operationId === $starter->id && $job->stage === 'lesson');
         $this->assertSame([3], $copies()->pluck('delay')->all());
-        $this->turn($public, 'select', ['topicIds' => ['point-1']])->assertOk()->assertJsonPath('data.busy', true);
+        $request = ['requestId' => (string) Str::uuid(), 'topicIds' => ['point-1']];
+        $pending = $this->turn($public, 'select', $request)->assertOk()->assertJsonPath('data.busy', true)->json();
+        $this->turn($public, 'select', $request)->assertOk()->assertExactJson($pending);
+        $this->getJson('/api/journal/practice/'.$saved->id)->assertOk()->assertExactJson($pending);
         $this->assertSame($starter->id, $saved->fresh()->pending_id);
         $this->assertSame([3, null], $copies()->pluck('delay')->all());
         foreach ($copies()->reverse() as $job) {

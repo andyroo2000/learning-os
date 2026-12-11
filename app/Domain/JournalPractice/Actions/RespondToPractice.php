@@ -48,7 +48,8 @@ final class RespondToPractice
         if ($starter !== null) {
             PracticeLookahead::consume($session, $state, $starter);
 
-            return $operation;
+            // A queued match is now foreground work. The worker claims either copy only once.
+            return $starter;
         }
         if ($matched || $action === 'another') {
             PracticeLookahead::advance($session, $matched ? ReviewedAnswer::acknowledge($state, $input) : $state);

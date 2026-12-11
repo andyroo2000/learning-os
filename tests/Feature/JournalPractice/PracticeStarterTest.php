@@ -9,6 +9,7 @@ use App\Domain\JournalPractice\Models\PracticeOperation;
 use App\Domain\JournalPractice\Models\PracticeSession;
 use App\Domain\JournalPractice\Services\PracticeProvider;
 use App\Domain\JournalPractice\Support\PracticeContext;
+use App\Jobs\GenerateJournalPractice;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
@@ -86,6 +87,26 @@ class PracticeStarterTest extends PracticeTestCase
         $this->turn($public, 'select', $request)->assertOk()->assertJsonPath('data.version', $opened['version']);
         $this->assertSame('another', PracticeOperation::findOrFail($saved->refresh()->state['aheadId'])->input['action']);
         $this->assertSame(4, PracticeOperation::where('session_id', $saved->id)->count());
+        $ready = $this->turn($opened, 'ready')->assertOk()->json('data');
+        $slot = PracticeOperation::findOrFail($saved->fresh()->state['aheadId']);
+        $this->runStage($slot);
+        $this->runStage($slot);
+        $graded = $this->turn($ready, 'answer', ['text' => 'おもしろかったです'])->assertOk()->json('data');
+        $this->turn($graded, 'next')->assertOk()->assertJsonPath('data.state.topicIndex', 1)
+            ->assertJsonPath('data.state.topicIds.1', 'point-2')->assertJsonPath('data.busy', true);
+        $later = PracticeOperation::findOrFail($saved->fresh()->pending_id);
+        $this->assertSame('point-2', PracticeContext::forOperation($later)['topic']['id']);
+    }
+
+    public function test_starter_can_be_disabled_while_topics_remain_available(): void
+    {
+        $source = $this->source();
+        $this->provider();
+        $first = $this->prepare($source)->assertOk()->json('data');
+        $this->turn($first, 'select', ['topicIds' => ['point-1']])->assertOk();
+        config(['journal.practice_starter_enabled' => false]);
+        $id = $this->prepare($this->nextAnalysis($source))->assertOk()->assertJsonPath('data.state.topicsReady', true)->json('data.id');
+        $this->assertSame(1, PracticeOperation::where('session_id', $id)->count());
     }
 
     public function test_expired_unpublished_starter_does_not_make_a_new_selection_wait_on_a_lost_job(): void
@@ -97,6 +118,33 @@ class PracticeStarterTest extends PracticeTestCase
         $this->assertSame('failed', $starter->fresh()->status);
         $this->assertNotSame($starter->id, $saved->refresh()->pending_id);
         $this->assertSame('select', PracticeOperation::findOrFail($saved->pending_id)->input['action']);
+    }
+
+    public function test_a_quick_matching_selection_dispatches_the_starter_immediately_and_delayed_copy_cannot_repeat_it(): void
+    {
+        [$saved, $starter, $public] = $this->returning();
+        $copies = fn () => Queue::pushed(GenerateJournalPractice::class, fn ($job) => $job->operationId === $starter->id && $job->stage === 'lesson');
+        $this->assertSame([3], $copies()->pluck('delay')->all());
+        $this->turn($public, 'select', ['topicIds' => ['point-1']])->assertOk()->assertJsonPath('data.busy', true);
+        $this->assertSame($starter->id, $saved->fresh()->pending_id);
+        $this->assertSame([3, null], $copies()->pluck('delay')->all());
+        foreach ($copies()->reverse() as $job) {
+            $job->handle(app(ProcessPractice::class));
+        }
+        $reviews = Queue::pushed(GenerateJournalPractice::class, fn ($job) => $job->operationId === $starter->id && $job->stage === 'review');
+        $this->assertCount(1, $reviews);
+    }
+
+    public function test_a_quick_miss_cancels_the_delayed_starter_before_any_provider_call(): void
+    {
+        [$saved, $starter, $public] = $this->returning();
+        $this->turn($public, 'select', ['topicIds' => ['point-2']])->assertOk();
+        $this->mock(PracticeProvider::class)->shouldNotReceive('generate', 'tutor');
+        $job = Queue::pushed(GenerateJournalPractice::class, fn ($job) => $job->operationId === $starter->id)->sole();
+        $job->handle(app(ProcessPractice::class));
+        $this->assertSame('cancelled', $starter->fresh()->status);
+        $pending = $saved->fresh()->pending_id;
+        Queue::assertPushed(GenerateJournalPractice::class, fn ($job) => $job->operationId === $pending && $job->delay === null);
     }
 
     public function test_select_joins_same_starter_during_quality_review(): void

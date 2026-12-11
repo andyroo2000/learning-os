@@ -19,7 +19,9 @@ final class PracticeLookahead
         $operation->forceFill(['id' => $id, 'session_id' => $session->id, 'stage' => 'lesson',
             'input' => [...$input, 'lookahead' => true], 'status' => 'queued', 'repairs' => 0, 'attempt' => 1])->save();
         $state['aheadId'] = $id;
-        DB::afterCommit(fn () => PracticeDispatch::send($operation));
+        // Give a learner who selects immediately a chance to replace a speculative guess.
+        $delay = $input['action'] === 'starter' ? 3 : null;
+        DB::afterCommit(fn () => PracticeDispatch::send($operation, $delay));
 
         return $operation;
     }
@@ -71,7 +73,7 @@ final class PracticeLookahead
         unset($state['aheadId']);
         $pending = $ahead->id;
         if ($ahead->status === 'done') {
-            $state = PracticeResult::lesson($state, $ahead->draft['lesson'], $ahead->input['action']);
+            $state = PracticeResult::lesson($state, $ahead->draft['lesson'], $ahead->input['action'] ?? 'another');
             self::refill($session, $state);
             $pending = null;
         }

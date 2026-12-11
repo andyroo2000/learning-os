@@ -1,0 +1,2 @@
+Write the topic title, reason, and target in English. If a Japanese form or quote is needed, write it entirely in hiragana or katakana (e.g. 〜たがる). Use sourceIndexes to point to the original feedback. These three short fields use no kanji, even when the original correction contains kanji.
+Describe the observed form concisely. For conjugation, name the affected verb class only if certain, otherwise describe this word alone. Never infer a conjugation rule from the final kana alone.

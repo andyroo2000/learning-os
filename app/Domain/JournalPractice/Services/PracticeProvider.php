@@ -13,7 +13,7 @@ class PracticeProvider
             $stage = 'exercise';
         }
         if (self::usesFastModel($stage)) {
-            return PracticeRequest::send($this->payload($stage, $context, config('journal.practice_fast_model'), 'low'), 12);
+            return PracticeRequest::send($this->payload($stage, $context, fast: true), 12);
         }
         $output = $this->tutor($stage, $context);
 
@@ -22,7 +22,11 @@ class PracticeProvider
 
     public static function usesFastModel(string $stage): bool
     {
-        return in_array($stage, ['topics', 'feedback'], true) && filled(config('journal.practice_fast_model'));
+        return filled(config('journal.practice_fast_model')) && match ($stage) {
+            'topics' => true,
+            'feedback' => config('journal.practice_fast_feedback'),
+            default => false,
+        };
     }
 
     public function tutor(string $stage, array $context): array
@@ -30,12 +34,15 @@ class PracticeProvider
         // Leave time in the 85-second job for a failed fast attempt and state publication.
         $timeout = self::usesFastModel($stage) ? 60 : 75;
 
-        return PracticeRequest::send($this->payload($stage, $context, config('journal.model'), config('journal.reasoning_effort')), $timeout);
+        return PracticeRequest::send($this->payload($stage, $context), $timeout);
     }
 
-    private function instructions(string $stage): string
+    private function instructions(string $stage, bool $fast): string
     {
         $parts = ['common', $stage];
+        if ($fast) {
+            $parts[] = 'fast-'.$stage;
+        }
         if ($stage === 'lesson') {
             $parts[] = 'exercise';
         }
@@ -43,15 +50,30 @@ class PracticeProvider
         return implode("\n\n", array_map(fn ($part) => File::get(resource_path('prompts/journal-practice/'.$part.'.txt')), $parts));
     }
 
-    private function payload(string $stage, array $context, string $model, string $effort): array
+    private function schema(string $stage, bool $fast): array
     {
-        return ['model' => $model, 'reasoning' => ['effort' => $effort],
+        $schema = PracticeSchema::forStage($stage);
+        if ($fast && $stage === 'topics') {
+            // Short topic labels can name Japanese forms in kana. The source feedback
+            // and full teaching still use annotated kanji.
+            foreach (['title', 'reason', 'target'] as $field) {
+                $schema['properties']['topics']['items']['properties'][$field]['pattern'] = '^[ -~ぁ-ゖァ-ヺー、。・〜～「」『』（）：！？“”‘’–—…]+$';
+            }
+        }
+
+        return $schema;
+    }
+
+    private function payload(string $stage, array $context, bool $fast = false): array
+    {
+        return ['model' => $fast ? config('journal.practice_fast_model') : config('journal.model'),
+            'reasoning' => ['effort' => $fast ? 'low' : config('journal.reasoning_effort')],
             'store' => false, 'max_output_tokens' => 10000, 'prompt_cache_key' => 'journal-practice-'.$stage.'-v1',
             'input' => [
-                ['role' => 'system', 'content' => $this->instructions($stage)],
+                ['role' => 'system', 'content' => $this->instructions($stage, $fast)],
                 ['role' => 'user', 'content' => json_encode($context, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)],
             ],
-            'text' => ['format' => ['type' => 'json_schema', 'name' => 'journal_practice_'.$stage, 'strict' => true, 'schema' => PracticeSchema::forStage($stage)]],
+            'text' => ['format' => ['type' => 'json_schema', 'name' => 'journal_practice_'.$stage, 'strict' => true, 'schema' => $this->schema($stage, $fast)]],
         ];
     }
 }

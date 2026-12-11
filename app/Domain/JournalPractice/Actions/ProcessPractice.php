@@ -10,7 +10,6 @@ use App\Domain\JournalPractice\Support\PracticeContext;
 use App\Domain\JournalPractice\Support\PracticeOutput;
 use Exception;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Validation\ValidationException;
 use Throwable;
 
 final class ProcessPractice
@@ -40,7 +39,7 @@ final class ProcessPractice
 
                 return;
             }
-            $category = match ($operation->input['action']) {
+            $category = match ($operation->input['action'] ?? null) {
                 'starter' => 'journal.practice.starter.',
                 default => empty($operation->input['lookahead']) ? 'journal.practice.' : 'journal.practice.ahead.',
             };
@@ -58,15 +57,18 @@ final class ProcessPractice
     private function generate(PracticeOperation $operation): array
     {
         $context = PracticeContext::forOperation($operation);
+        $reason = 'provider';
         try {
-            return PracticeOutput::validate($operation, $this->provider->generate($operation->stage, $context));
+            $output = $this->provider->generate($operation->stage, $context);
+            $reason = 'validation';
+
+            return PracticeOutput::validate($operation, $output);
         } catch (Exception $error) {
             if (! PracticeProvider::usesFastModel($operation->stage)) {
                 throw $error;
             }
 
-            Log::info('Journal Practice tutor fallback', ['stage' => $operation->stage,
-                'reason' => $error instanceof ValidationException ? 'validation' : 'provider']);
+            Log::info('Journal Practice tutor fallback', ['stage' => $operation->stage, 'reason' => $reason]);
 
             return PracticeOutput::validate($operation, $this->provider->tutor($operation->stage, $context));
         }

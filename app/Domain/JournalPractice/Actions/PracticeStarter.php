@@ -12,7 +12,7 @@ final class PracticeStarter
     public static function warm(PracticeSession $session, array &$state): void
     {
         $topic = $state['topics'][0]['id'] ?? null;
-        if ($topic === null) {
+        if ($topic === null || ! config('journal.practice_starter_enabled')) {
             return;
         }
         $previous = PracticeSession::where('user_id', $session->user_id)->whereKeyNot($session->id)->select('id');
@@ -27,9 +27,12 @@ final class PracticeStarter
         if ($id === null) {
             return null;
         }
-        PracticeDispatch::expire($id);
         $slot = PracticeOperation::find($id);
         if (($slot?->input['starterTopic'] ?? null) !== $selectedState['topicIds'][0]) {
+            return null;
+        }
+
+        if (PracticeDispatch::expire($id)) {
             return null;
         }
 

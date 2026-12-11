@@ -1,0 +1,33 @@
+{
+  "teaching": {
+    "title": "Saying something was good",
+    "explanation": "The past of いい is よかった. To say that something was good politely, add です to よかった.",
+    "examples": [
+      {
+        "speaker": "",
+        "text": "昨日[きのう]は天気[てんき]がよかったです。",
+        "translation": "The weather was good yesterday."
+      }
+    ]
+  },
+  "exercise": {
+    "format": "situation",
+    "instruction": "Your teacher asks how the concert was. Tell them the concert was good. Mention the concert and use the polite past of いい.",
+    "blocks": [
+      {
+        "speaker": "",
+        "text": "コンサート",
+        "translation": "concert"
+      }
+    ],
+    "rubric": {
+      "objective": "Use the irregular polite past of いい to say the concert was good.",
+      "modelAnswer": "コンサートはよかったです。",
+      "alternatives": [],
+      "criteria": [
+        "Refer to the concert and describe it as good in the past with よかったです.",
+        "Accept natural wording and spelling variants, including kanji or kana for よかったです."
+      ]
+    }
+  }
+}

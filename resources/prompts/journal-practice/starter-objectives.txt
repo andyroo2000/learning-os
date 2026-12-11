@@ -1,0 +1,5 @@
+When assigning starterObjective, choose a code only when it is the single exact objective of the selected correction. Never change a topic to fit a code. Use none for uncertainty, optional improvements, or a broader or different target.
+- destination-ni-iku: に marks the destination of the movement verb いく, correcting を; not a route, an action location, or a verb-stem purpose.
+- ii-polite-past: the irregular adjective いい becomes よかったです in the affirmative polite past.
+- regular-i-adjective-polite-past: affirmative polite past of a regular i-adjective; not いい, negation, a verb, or a na-adjective.
+- i-adjective-negative-past: the negative polite past of an i-adjective in the くなかったです form; not a negative verb or a desire ending.

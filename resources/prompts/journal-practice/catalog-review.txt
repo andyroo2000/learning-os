@@ -1,0 +1,1 @@
+Check transfer from this entry: reject an exercise if the learner could answer by copying its source or corrected sentence, including a spelling change or close paraphrase. Reusing the target grammar in a genuinely different situation is appropriate.

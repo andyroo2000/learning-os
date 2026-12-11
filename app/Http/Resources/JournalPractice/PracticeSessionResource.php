@@ -14,6 +14,9 @@ class PracticeSessionResource extends JsonResource
         $state = $this->state;
         // Rubrics, prior sample answers and the source diary never leave the server.
         unset($state['aheadId'], $state['priorExercises'], $state['lesson']['exercise']['rubric']);
+        foreach ($state['topics'] as &$topic) {
+            unset($topic['starterObjective']);
+        }
         $operation = PracticeOperation::find($this->pending_id);
 
         return ['id' => $this->id, 'entryId' => $this->entry_id, 'analysisId' => $this->analysis_id,

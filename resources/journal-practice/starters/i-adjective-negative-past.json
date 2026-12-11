@@ -1,0 +1,33 @@
+{
+  "teaching": {
+    "title": "Saying how something wasn’t",
+    "explanation": "Replace the final い of a regular い-adjective with くなかった to make its negative past form. Add です for a polite reply.",
+    "examples": [
+      {
+        "speaker": "",
+        "text": "部屋[へや]は寒[さむ]くなかったです。",
+        "translation": "The room wasn’t cold."
+      }
+    ]
+  },
+  "exercise": {
+    "format": "situation",
+    "instruction": "Your teacher asks whether a bag you bought was expensive. Say politely that the bag wasn’t expensive. Mention the bag and use the negative past of たかい with です.",
+    "blocks": [
+      {
+        "speaker": "",
+        "text": "高[たか]い",
+        "translation": "expensive"
+      }
+    ],
+    "rubric": {
+      "objective": "Use the polite negative past of a regular い-adjective to say the bag wasn’t expensive.",
+      "modelAnswer": "かばんは高[たか]くなかったです。",
+      "alternatives": [],
+      "criteria": [
+        "Say the bag was not expensive using たかくなかったです.",
+        "Accept natural choices of particles, spelling and modifiers that preserve the meaning."
+      ]
+    }
+  }
+}

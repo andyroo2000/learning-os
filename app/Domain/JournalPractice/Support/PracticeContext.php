@@ -26,6 +26,9 @@ final class PracticeContext
         if ($operation->draft !== null) {
             $context += ['draft' => $operation->draft['lesson'] ?? null, 'reviewIssues' => $operation->draft['issues'] ?? null];
         }
+        if ($operation->stage === 'review' && ($operation->draft['fromCatalog'] ?? false)) {
+            $context['catalogReview'] = true;
+        }
 
         return $context;
     }

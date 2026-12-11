@@ -33,6 +33,7 @@ final class PracticeSchema
                 'title' => self::text(), 'kind' => ['type' => 'string', 'enum' => ['correction', 'optional']],
                 'reason' => self::text(), 'target' => self::text(), 'level' => self::text(),
                 'sourceIndexes' => self::list(['type' => 'integer']),
+                ...(config('journal.practice_starter_catalog') ? ['starterObjective' => ['type' => 'string', 'enum' => StarterObjective::choices()]] : []),
             ]))]),
             'lesson' => self::lesson(),
             'exercise' => self::object(['exercise' => self::exercise()]),

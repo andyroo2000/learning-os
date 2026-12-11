@@ -15,10 +15,20 @@ final class PracticeStarter
         if ($topic === null || ! config('journal.practice_starter_enabled')) {
             return;
         }
-        $previous = PracticeSession::where('user_id', $session->user_id)->whereKeyNot($session->id)->select('id');
-        if (PracticeOperation::whereIn('session_id', $previous)->where('input->action', 'select')->exists()) {
+        if (self::previousSelection($session)) {
             PracticeLookahead::reserve($session, $state, ['action' => 'starter', 'starterTopic' => $topic]);
         }
+    }
+
+    public static function previousSelection(PracticeSession $session, ?PracticeOperation $current = null): bool
+    {
+        $sessions = PracticeSession::where('user_id', $session->user_id)->select('id');
+        if ($current === null) {
+            $sessions->whereKeyNot($session->id);
+        }
+
+        return PracticeOperation::whereIn('session_id', $sessions)->where('input->action', 'select')
+            ->when($current, fn ($query) => $query->whereKeyNot($current->id))->exists();
     }
 
     public static function matching(array $selectedState): ?PracticeOperation

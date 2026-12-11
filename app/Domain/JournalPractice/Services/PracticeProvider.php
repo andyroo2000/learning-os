@@ -37,9 +37,15 @@ class PracticeProvider
         return PracticeRequest::send($this->payload($stage, $context), $timeout);
     }
 
-    private function instructions(string $stage, bool $fast): string
+    private function instructions(string $stage, bool $fast, array $context): string
     {
         $parts = ['common', $stage];
+        if ($stage === 'topics' && config('journal.practice_starter_catalog')) {
+            $parts[] = 'starter-objectives';
+        }
+        if ($context['catalogReview'] ?? false) {
+            $parts[] = 'catalog-review';
+        }
         if ($fast) {
             $parts[] = 'fast-'.$stage;
         }
@@ -70,7 +76,7 @@ class PracticeProvider
             'reasoning' => ['effort' => $fast ? 'low' : config('journal.reasoning_effort')],
             'store' => false, 'max_output_tokens' => 10000, 'prompt_cache_key' => 'journal-practice-'.$stage.'-v1',
             'input' => [
-                ['role' => 'system', 'content' => $this->instructions($stage, $fast)],
+                ['role' => 'system', 'content' => $this->instructions($stage, $fast, $context)],
                 ['role' => 'user', 'content' => json_encode($context, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)],
             ],
             'text' => ['format' => ['type' => 'json_schema', 'name' => 'journal_practice_'.$stage, 'strict' => true, 'schema' => $this->schema($stage, $fast)]],

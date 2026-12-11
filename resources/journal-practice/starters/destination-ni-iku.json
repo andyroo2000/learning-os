@@ -1,0 +1,33 @@
+{
+  "teaching": {
+    "title": "Marking a destination with に",
+    "explanation": "Put に after the destination when you use いく to say where someone goes.",
+    "examples": [
+      {
+        "speaker": "",
+        "text": "駅[えき]に行[い]きます。",
+        "translation": "I’m going to the station."
+      }
+    ]
+  },
+  "exercise": {
+    "format": "situation",
+    "instruction": "A classmate asks where you’re going. Tell them politely that you’re going to the post office. Use に with いく.",
+    "blocks": [
+      {
+        "speaker": "",
+        "text": "郵便局[ゆうびんきょく]",
+        "translation": "post office"
+      }
+    ],
+    "rubric": {
+      "objective": "Use に to mark the destination of いく in a polite reply.",
+      "modelAnswer": "郵便局[ゆうびんきょく]に行[い]きます。",
+      "alternatives": [],
+      "criteria": [
+        "The post office is the destination, marked with に, of a form of いく.",
+        "Use a natural polite non-past reply. The subject may be omitted."
+      ]
+    }
+  }
+}

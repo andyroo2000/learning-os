@@ -43,8 +43,9 @@ final class ProcessPractice
                 'starter' => 'journal.practice.starter.',
                 default => empty($operation->input['lookahead']) ? 'journal.practice.' : 'journal.practice.ahead.',
             };
-            $validated = JournalUsage::entry($session->entry, $category.$stage, fn () => $this->generate($operation));
-            $next = $this->completion->handle($operation, $validated);
+            $catalog = CatalogFirstLesson::forOperation($operation);
+            $validated = $catalog ?? JournalUsage::entry($session->entry, $category.$stage, fn () => $this->generate($operation));
+            $next = $this->completion->handle($operation, $validated, fromCatalog: $catalog !== null);
             if ($next !== null) {
                 PracticeDispatch::send($next);
             }

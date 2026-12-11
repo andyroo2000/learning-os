@@ -42,7 +42,9 @@ class StudyCardDraftEnricherTest extends TestCase
         $result = app(StudyCardDraftEnricher::class)->enrich($draft);
 
         $this->assertSame('the company where I work', $result['prompt']['cueText']);
-        $this->assertSame('workplace', $result['prompt']['cueMeaning']);
+        $this->assertArrayNotHasKey('cueMeaning', $result['prompt']);
+        $this->assertSame('会社で働いています。', $result['answer']['sentenceJp']);
+        $this->assertSame('I work at a company.', $result['answer']['sentenceEn']);
         $this->assertSame('company', $result['answer']['meaning']);
         $this->assertSame('会社', $result['answer']['expression']);
         $this->assertContains(
@@ -53,6 +55,53 @@ class StudyCardDraftEnricherTest extends TestCase
             'A commuter arriving at a modern office building at dawn.',
             $result['imagePrompt'],
         );
+    }
+
+    #[DataProvider('generatedExamples')]
+    public function test_it_only_adds_complete_distinct_generated_examples(array $example): void
+    {
+        $draft = $this->emptyDraft(StudyCardCreationKind::TextRecognition);
+        $draft->answer_json = ['expression' => '会社で働いています。', 'meaning' => 'I work at a company.'];
+        $this->mockResponse([
+            'prompt' => ['cueText' => '会社で働いています。'],
+            'answer' => $example,
+        ]);
+
+        $answer = app(StudyCardDraftEnricher::class)->enrich($draft)['answer'];
+
+        $this->assertArrayNotHasKey('sentenceJp', $answer);
+        $this->assertArrayNotHasKey('sentenceEn', $answer);
+        $this->assertArrayNotHasKey('sentenceJpKana', $answer);
+    }
+
+    public static function generatedExamples(): iterable
+    {
+        yield 'same as the expression' => [[
+            'sentenceJp' => ' 会社で働いています。 ',
+            'sentenceJpKana' => '会社[かいしゃ]で働[はたら]いています。',
+            'sentenceEn' => 'I work at a company.',
+        ]];
+        yield 'blank translation' => [['sentenceJp' => '会社に行きます。', 'sentenceEn' => " \n\t"]];
+        yield 'missing example' => [['sentenceEn' => 'I work at a company.']];
+    }
+
+    public function test_it_keeps_a_deliberately_supplied_example_and_photo_hint(): void
+    {
+        $draft = $this->emptyDraft(StudyCardCreationKind::ProductionImage);
+        $draft->prompt_json = ['cueImage' => ['id' => 'attached'], 'cueMeaning' => '動詞'];
+        $draft->answer_json = [
+            'expression' => '仕事をします。',
+            'meaning' => 'I work.',
+            'sentenceJp' => '仕事をします。',
+            'sentenceEn' => 'I work.',
+        ];
+        $this->mockResponse(['prompt' => ['cueText' => 'I work.'], 'answer' => ['sentenceEn' => 'Other']]);
+
+        $result = app(StudyCardDraftEnricher::class)->enrich($draft);
+
+        $this->assertSame($draft->prompt_json, $result['prompt']);
+        $this->assertSame('仕事をします。', $result['answer']['sentenceJp']);
+        $this->assertSame('I work.', $result['answer']['sentenceEn']);
     }
 
     public function test_it_rejects_provider_output_that_does_not_complete_the_card(): void
@@ -111,7 +160,7 @@ class StudyCardDraftEnricherTest extends TestCase
         yield 'text production' => [StudyCardCreationKind::ProductionText, [
             'prompt' => ['cueText' => 'company'], 'answer' => $answer,
         ]];
-        yield 'image production' => [StudyCardCreationKind::ProductionImage, [
+        yield 'image production without a front image' => [StudyCardCreationKind::ProductionImage, [
             'prompt' => ['cueText' => 'company'], 'answer' => $answer,
         ]];
         yield 'cloze' => [StudyCardCreationKind::Cloze, [

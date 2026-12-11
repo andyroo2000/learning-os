@@ -31,21 +31,21 @@ trait ValidatesStudyCardPayloads
     }
 
     /**
-     * @param  (Closure(array<string, mixed>): bool)|null  $allowPromptWithoutText
+     * @param  (Closure(array<string, mixed>): ?string)|null  $fallbackFrontText
      */
     protected function studyCardPayloadAfterValidator(
         bool $requireText = true,
-        ?Closure $allowPromptWithoutText = null,
+        ?Closure $fallbackFrontText = null,
     ): Closure {
-        return function (Validator $validator) use ($requireText, $allowPromptWithoutText): void {
+        return function (Validator $validator) use ($requireText, $fallbackFrontText): void {
             // Use raw validator data because after-callbacks still run when field rules fail;
             // validateStudyCardPayloadShape lets prompt/answer rules own missing or non-array errors.
             $data = $validator->getData();
             $this->validateStudyCardPayloadShape(
                 fn (string $attribute, string $message) => $validator->errors()->add($attribute, $message),
                 $data,
-                requirePromptText: $requireText && ! ($allowPromptWithoutText?->__invoke($data) ?? false),
-                requireAnswerText: $requireText,
+                $requireText,
+                $fallbackFrontText,
             );
         };
     }
@@ -142,12 +142,13 @@ trait ValidatesStudyCardPayloads
     /**
      * @param  Closure(string, string): void  $fail
      * @param  array<string, mixed>  $data
+     * @param  (Closure(array<string, mixed>): ?string)|null  $fallbackFrontText
      */
     private function validateStudyCardPayloadShape(
         Closure $fail,
         array $data,
-        bool $requirePromptText,
-        bool $requireAnswerText,
+        bool $requireText,
+        ?Closure $fallbackFrontText,
     ): void {
         $prompt = $data['prompt'] ?? null;
         $answer = $data['answer'] ?? null;
@@ -176,9 +177,10 @@ trait ValidatesStudyCardPayloads
             $prompt,
             [
                 'is_too_deep' => $promptIsTooDeep,
-                'required' => $requirePromptText,
+                'required' => $requireText,
                 'attribute' => 'prompt',
-                'extract' => StudyCardPayloadText::frontText(...),
+                'extract' => fn (array $payload): ?string => StudyCardPayloadText::frontText($payload)
+                    ?? $fallbackFrontText?->__invoke($data),
                 'capture' => function (string $text): void {
                     $this->frontText = $text;
                 },
@@ -189,7 +191,7 @@ trait ValidatesStudyCardPayloads
             $answer,
             [
                 'is_too_deep' => $answerIsTooDeep,
-                'required' => $requireAnswerText,
+                'required' => $requireText,
                 'attribute' => 'answer',
                 'extract' => StudyCardPayloadText::backText(...),
                 'capture' => function (string $text): void {

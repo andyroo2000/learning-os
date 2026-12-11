@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests\Study;
 
+use App\Domain\Flashcards\Enums\CardType;
 use App\Domain\Flashcards\Models\Card;
 use App\Domain\Study\Support\StudyCardAudioRecognition;
+use App\Domain\Study\Support\StudyCardImagePrompt;
 use App\Domain\Study\Support\StudyCardPayloadText;
 use App\Http\Requests\Study\Concerns\ValidatesStudyCardPayloads;
 use App\Http\Requests\Study\Concerns\ValidatesVocabVariantMetadata;
@@ -69,17 +71,7 @@ class UpdateStudyCardRequest extends FormRequest
 
     public function after(): array
     {
-        return [$this->studyCardPayloadAfterValidator(
-            allowPromptWithoutText: function (array $data): bool {
-                $prompt = $data['prompt'] ?? null;
-                $existingPrompt = $this->studyCard()->prompt_json;
-
-                return is_array($prompt)
-                    && is_array($existingPrompt)
-                    && StudyCardAudioRecognition::hasAudioOnlyPrompt($this->studyCard(), $existingPrompt)
-                    && StudyCardAudioRecognition::hasAudioOnlyPrompt($this->studyCard(), $prompt);
-            },
-        )];
+        return [$this->studyCardPayloadAfterValidator(fallbackFrontText: $this->mediaFrontText(...))];
     }
 
     /**
@@ -109,23 +101,23 @@ class UpdateStudyCardRequest extends FormRequest
         return $value === null ? null : (int) $value;
     }
 
-    public function frontTextForUpdate(): string
+    /** @param array<string, mixed> $data */
+    private function mediaFrontText(array $data): ?string
     {
-        $prompt = $this->promptPayload();
-
-        if (($frontText = StudyCardPayloadText::frontText($prompt)) !== null) {
-            return $frontText;
+        $card = $this->studyCard();
+        if ($card->card_type === CardType::Production) {
+            return StudyCardImagePrompt::fallbackText(AuthenticatedUser::id($this), $data['prompt']);
         }
 
-        $existingPrompt = $this->studyCard()->prompt_json;
-        if (is_array($existingPrompt)
-            && StudyCardAudioRecognition::hasAudioOnlyPrompt($this->studyCard(), $existingPrompt)
-            && StudyCardAudioRecognition::hasAudioOnlyPrompt($this->studyCard(), $prompt)) {
-            // Match audio-recognition card creation: the spoken answer backs the legacy front
-            // column used by search and older consumers when the prompt intentionally has no text.
-            return $this->backText();
+        $existing = $card->prompt_json;
+        if (! is_array($existing) || ! StudyCardAudioRecognition::hasAudioOnlyPrompt($card, $existing)) {
+            return null;
         }
 
-        throw new LogicException('frontTextForUpdate called after validation accepted an invalid prompt payload.');
+        // Match draft commit on existing audio-only cards. When the answer is missing,
+        // its independent required rule owns the validation error.
+        return StudyCardAudioRecognition::hasAudioOnlyPrompt($card, $data['prompt'])
+            ? StudyCardPayloadText::backText($data['answer']) ?? $card->front_text
+            : null;
     }
 }

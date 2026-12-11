@@ -57,6 +57,47 @@ class StudyCardDraftEnricherTest extends TestCase
         );
     }
 
+    #[DataProvider('readingPrompts')]
+    public function test_it_omits_only_generated_copies_of_the_shared_reading(array $seed, array $generated, array $expected): void
+    {
+        $draft = $this->emptyDraft(StudyCardCreationKind::TextRecognition);
+        $draft->prompt_json = $seed;
+        $draft->answer_json = ['expression' => '会社', 'expressionReading' => '会社[かいしゃ]', 'meaning' => 'company'];
+        $this->mockResponse(['prompt' => $generated]);
+
+        $result = app(StudyCardDraftEnricher::class)->enrich($draft);
+
+        $this->assertSame($expected, $result['prompt']);
+        $this->assertSame('会社[かいしゃ]', $result['answer']['expressionReading']);
+    }
+
+    public static function readingPrompts(): iterable
+    {
+        $shared = ['cueText' => '会社', 'cueReading' => '会社[かいしゃ]'];
+        $custom = ['cueText' => '会社で働く。', 'cueReading' => '会社[かいしゃ]で働[はたら]く。'];
+        $kana = ['cueText' => '会社', 'cueReading' => 'かいしゃ'];
+
+        yield 'shared reading' => [[], $shared, ['cueText' => '会社']];
+        yield 'authored reading' => [$shared, [], $shared];
+        yield 'custom sentence' => [[], $custom, $custom];
+        yield 'different reading' => [[], $kana, $kana];
+    }
+
+    public function test_it_keeps_a_generated_transcript_off_the_listening_front(): void
+    {
+        $draft = $this->emptyDraft(StudyCardCreationKind::AudioRecognition);
+        $draft->prompt_json = ['cueAudio' => ['id' => 'recording']];
+        $this->mockResponse([
+            'prompt' => ['cueText' => '会社', 'cueReading' => 'かいしゃ', 'cueMeaning' => 'company'],
+            'answer' => ['expression' => '会社', 'meaning' => 'company'],
+        ]);
+
+        $result = app(StudyCardDraftEnricher::class)->enrich($draft);
+
+        $this->assertSame($draft->prompt_json, $result['prompt']);
+        $this->assertSame('会社', $result['answer']['expression']);
+    }
+
     #[DataProvider('generatedExamples')]
     public function test_it_only_adds_complete_distinct_generated_examples(array $example): void
     {
@@ -79,6 +120,11 @@ class StudyCardDraftEnricherTest extends TestCase
         yield 'same as the expression' => [[
             'sentenceJp' => ' 会社で働いています。 ',
             'sentenceJpKana' => '会社[かいしゃ]で働[はたら]いています。',
+            'sentenceEn' => 'I work at a company.',
+        ]];
+        yield 'same as the annotated reading' => [[
+            'expressionReading' => '会社[かいしゃ]で働[はたら]いています。',
+            'sentenceJp' => '会社[かいしゃ]で働[はたら]いています。',
             'sentenceEn' => 'I work at a company.',
         ]];
         yield 'blank translation' => [['sentenceJp' => '会社に行きます。', 'sentenceEn' => " \n\t"]];

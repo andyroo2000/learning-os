@@ -43,6 +43,9 @@ class StudyCardDraftEnricher
         $generatedPrompt = $this->generatedPrompt($response, $kind);
         $prompt = $this->mergeMissing($seedPrompt, $generatedPrompt);
         $answer = $this->enrichedAnswer($seedAnswer, $this->object($response, 'answer'));
+        if ($kind === StudyCardCreationKind::TextRecognition && ! $this->hasText($seedPrompt, 'cueReading')) {
+            $prompt = $this->withoutRepeatedReading($prompt, $answer);
+        }
         if (! $this->hasText($answer, 'answerAudioVoiceId')) {
             $answer['answerAudioVoiceId'] = StudyCardGenerationDefaults::randomVoiceId();
         }
@@ -76,12 +79,12 @@ class StudyCardDraftEnricher
     {
         $kindGuidance = match ($creationKind) {
             StudyCardCreationKind::TextRecognition => <<<'GUIDANCE'
-prompt: cueText (Japanese), cueReading (bracket furigana or kana).
+Use cueText for Japanese. Supply cueReading only for a different custom front.
 Do not generate cueMeaning, English translations, or semantic hints on the prompt. Put English meanings in answer.meaning only.
-answer: expression, expressionReading, meaning, sentenceJp, sentenceEn, notes.
+answer: expression, expressionReading (bracket furigana or kana), meaning, sentenceJp, sentenceEn, notes.
 GUIDANCE,
             StudyCardCreationKind::AudioRecognition => <<<'GUIDANCE'
-prompt may remain empty because audio is the recognition cue.
+Leave the prompt empty. The recording is the cue.
 Do not generate cueMeaning, English translations, or semantic hints on the prompt. Put English meanings in answer.meaning only.
 answer: expression (Japanese), expressionReading (bracket furigana or kana), meaning, sentenceJp, sentenceEn, notes.
 GUIDANCE,
@@ -155,16 +158,27 @@ PROMPT;
      */
     private function generatedPrompt(array $response, StudyCardCreationKind $kind): array
     {
-        if ($kind === StudyCardCreationKind::ProductionImage) {
-            // A generated cue or translation could reveal the answer on a picture card.
+        if (in_array($kind, [StudyCardCreationKind::ProductionImage, StudyCardCreationKind::AudioRecognition], true)) {
+            // Generated text could reveal the answer on a picture or listening card.
             return [];
         }
 
         $prompt = $this->object($response, 'prompt');
-        if (in_array($kind, [StudyCardCreationKind::TextRecognition, StudyCardCreationKind::AudioRecognition], true)) {
+        if ($kind === StudyCardCreationKind::TextRecognition) {
             // Recognition must not gain an answer-revealing hint from provider output.
             // Filter before merging so deliberately supplied manual hints remain user-owned.
             unset($prompt['cueMeaning']);
+        }
+
+        return $prompt;
+    }
+
+    private function withoutRepeatedReading(array $prompt, array $answer): array
+    {
+        // The front renderer falls back to the answer reading for the same text.
+        if (($prompt['cueText'] ?? null) === ($answer['expression'] ?? null)
+            && ($prompt['cueReading'] ?? null) === ($answer['expressionReading'] ?? null)) {
+            unset($prompt['cueReading']);
         }
 
         return $prompt;
@@ -201,7 +215,9 @@ PROMPT;
 
         $expression = $this->generatedText($answer['expression'] ?? $answer['restoredText'] ?? null);
 
-        return $example !== $expression;
+        $reading = $this->generatedText($answer['expressionReading'] ?? $answer['restoredTextReading'] ?? null);
+
+        return $example !== $expression && $example !== $reading;
     }
 
     /**

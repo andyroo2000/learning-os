@@ -24,10 +24,26 @@ final class ReviewedAnswer
         return preg_replace('/^\s+|。?\s*$/u', '', $text);
     }
 
+    public static function onMatch(array $state, array $input): ?array
+    {
+        $exercise = $state['lesson']['exercise'];
+        if (! self::matches($exercise, $input['text'])) {
+            return null;
+        }
+
+        // A grader can accept other phrasing for which this explanation may be untrue.
+        $state = self::acknowledge($state, $input);
+        if (isset($exercise['rubric']['reinforcement'])) {
+            $state['turns'][array_key_last($state['turns'])]['reinforcement'] = $exercise['rubric']['reinforcement'];
+        }
+
+        return $state;
+    }
+
     public static function acknowledge(array $state, array $input): array
     {
         $state = PracticeResult::feedback($state, $input, ['kind' => 'answer', 'segments' => [],
-            'message' => '正解[せいかい]！', 'examples' => []]);
+            'message' => 'いいですね！', 'examples' => []]);
         $state['turns'][array_key_last($state['turns'])]['kind'] = 'correct';
 
         return $state;

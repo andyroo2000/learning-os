@@ -23,6 +23,7 @@
     "rubric": {
       "objective": "Use the polite affirmative past of a regular い-adjective to describe the soup.",
       "modelAnswer": "スープは熱[あつ]かったです。",
+      "reinforcement": "かった replaces the final い to show past tense.",
       "alternatives": [],
       "criteria": [
         "Say the soup was hot using the past form あつかった.",

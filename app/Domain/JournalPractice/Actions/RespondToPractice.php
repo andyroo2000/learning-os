@@ -39,9 +39,9 @@ final class RespondToPractice
     {
         $state = PracticeState::local($session->state, $input);
         $action = $input['action'];
-        $matched = $action === 'answer' && ReviewedAnswer::matches($state['lesson']['exercise'], $input['text']);
+        $matched = $action === 'answer' ? ReviewedAnswer::onMatch($state, $input) : null;
         $starter = $action === 'select' ? PracticeStarter::matching($state) : null;
-        $stage = $matched || $starter !== null ? null : PracticeState::stage($state, $action);
+        $stage = $matched !== null || $starter !== null ? null : PracticeState::stage($state, $action);
         $operation = new PracticeOperation;
         $operation->forceFill(['id' => $input['requestId'], 'session_id' => $session->id, 'input' => $input,
             'stage' => $stage ?? 'local', 'status' => $stage === null ? 'done' : 'queued', 'repairs' => 0, 'attempt' => 1])->save();
@@ -51,8 +51,8 @@ final class RespondToPractice
             // A queued match is now foreground work. The worker claims either copy only once.
             return $starter;
         }
-        if ($matched || $action === 'another') {
-            PracticeLookahead::advance($session, $matched ? ReviewedAnswer::acknowledge($state, $input) : $state);
+        if ($matched !== null || $action === 'another') {
+            PracticeLookahead::advance($session, $matched ?? $state);
 
             return $operation;
         }

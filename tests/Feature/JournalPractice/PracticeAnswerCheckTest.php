@@ -30,6 +30,7 @@ class PracticeAnswerCheckTest extends TestCase
         Http::fake(['*' => Http::response(['status' => $status, 'output' => [['type' => 'message',
             'content' => [['type' => 'output_text', 'text' => $content]]]]])]);
         $this->assertSame($accept, (new PracticeAnswerCheck)->accepts($exercise, '答え'));
+        unset($exercise['rubric']['reinforcement']);
         Http::assertSent(fn (Request $request) => $request['model'] === 'gpt-6-luna' && $request['store'] === false
             && json_decode($request['input'][1]['content'], true) === ['exercise' => $exercise, 'learnerAnswer' => '答え']);
     }

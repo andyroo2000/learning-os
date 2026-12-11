@@ -54,15 +54,19 @@ class PracticeLookaheadTest extends PracticeTestCase
         $lesson = PracticeFixture::lesson();
         $lesson['exercise']['instruction'] = 'Describe yesterday’s dinner.';
         $lesson['exercise']['rubric']['modelAnswer'] = 'おいしかったです。';
+        $lesson['exercise']['rubric']['reinforcement'] = 'です keeps the reply polite.';
         $provider = $this->mock(PracticeProvider::class);
         $provider->shouldReceive('generate')->once()->with('lesson', \Mockery::any())->andReturn($lesson);
         $provider->shouldReceive('generate')->once()->with('review', \Mockery::any())->andReturn(['approved' => true, 'issues' => '']);
         $this->runStage($slot);
         $this->runStage($slot);
         $this->getJson('/api/journal/practice/'.$session['id'])->assertOk()->assertJsonPath('data.version', $session['version'])
-            ->assertJsonMissingPath('data.state.aheadId')->assertJsonMissing(['instruction' => $lesson['exercise']['instruction']]);
+            ->assertJsonMissingPath('data.state.aheadId')->assertJsonMissing(['instruction' => $lesson['exercise']['instruction']])
+            ->assertJsonMissingPath('data.state.lesson.exercise.rubric')->assertJsonMissing(['reinforcement' => 'かった shows past tense.']);
         $result = $this->turn($session, 'answer', ['text' => '　おもしろかったです　'])->assertOk()
-            ->assertJsonPath('data.busy', false)->assertJsonPath('data.state.turns.2.text', '正解[せいかい]！')
+            ->assertJsonPath('data.busy', false)->assertJsonPath('data.state.turns.2.text', 'いいですね！')
+            ->assertJsonPath('data.state.turns.2.reinforcement', 'かった shows past tense.')
+            ->assertJsonMissing(['reinforcement' => 'です keeps the reply polite.'])
             ->assertJsonPath('data.state.turns.3.text', $lesson['exercise']['instruction'])->assertJsonMissingPath('data.state.lesson.exercise.rubric')->json('data');
         $this->assertNotEquals($slot->id, $this->slot($result)->id);
         Queue::assertPushed(GenerateJournalPractice::class, 3); // lesson, its review, one refill
@@ -127,6 +131,7 @@ class PracticeLookaheadTest extends PracticeTestCase
         $request = ['requestId' => (string) Str::uuid()];
         $next = $this->turn($graded, 'another', $request)->assertOk()->assertJsonPath('data.busy', false)
             ->assertJsonPath('data.state.turns.2.text', $feedback['message'])
+            ->assertJsonMissingPath('data.state.turns.2.reinforcement')
             ->assertJsonPath('data.state.turns.3.text', $lesson['exercise']['instruction'])->json('data');
         $this->turn($graded, 'another', $request)->assertOk()->assertJsonPath('data.version', $next['version'])->assertJsonCount(4, 'data.state.turns');
         $this->assertNotSame($slot->id, $this->slot($next)->id);
@@ -188,6 +193,7 @@ class PracticeLookaheadTest extends PracticeTestCase
         $request = ['text' => $answer, 'requestId' => (string) Str::uuid()];
         $result = $this->turn($session, 'answer', $request)->assertOk()->assertJsonPath('data.busy', false)
             ->assertJsonPath('data.state.turns.1.text', $answer)->assertJsonPath('data.state.turns.2.kind', 'correct')
+            ->assertJsonPath('data.state.turns.2.text', 'いいですね！')->assertJsonMissingPath('data.state.turns.2.reinforcement')
             ->assertJsonPath('data.state.turns.3.kind', 'question')->assertJsonCount(4, 'data.state.turns')->json('data');
         $this->turn($session, 'answer', $request)->assertOk()->assertJsonPath('data.version', $result['version']);
         $this->assertNotSame($slot->id, $this->slot($session)->id);

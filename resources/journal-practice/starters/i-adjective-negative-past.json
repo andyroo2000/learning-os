@@ -23,6 +23,7 @@
     "rubric": {
       "objective": "Use the polite negative past of a regular い-adjective to say the bag wasn’t expensive.",
       "modelAnswer": "かばんは高[たか]くなかったです。",
+      "reinforcement": "くなかった makes the adjective negative and past.",
       "alternatives": [],
       "criteria": [
         "Say the bag was not expensive using たかくなかったです.",

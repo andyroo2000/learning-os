@@ -27,6 +27,7 @@ final class PracticeFixture
             'exercise' => ['format' => 'dialogue', 'instruction' => 'Tell A that it was interesting.',
                 'blocks' => [['speaker' => 'A', 'text' => 'どうでしたか。', 'translation' => 'How was it?']],
                 'rubric' => ['objective' => 'Describe the film in the polite past.', 'modelAnswer' => 'おもしろかったです。',
+                    'reinforcement' => 'かった shows past tense.',
                     'alternatives' => ['おもしろかったです'], 'criteria' => ['Accept natural past descriptions.']]]];
     }
 

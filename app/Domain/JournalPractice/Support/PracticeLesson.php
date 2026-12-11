@@ -18,6 +18,7 @@ final class PracticeLesson
             ...PracticeReadings::blockRules('exercise.blocks'),
             'exercise.rubric.objective' => ['required', 'string', 'max:2000'],
             'exercise.rubric.modelAnswer' => ['required', 'string', 'max:2000'],
+            'exercise.rubric.reinforcement' => ['sometimes', 'required', 'string', 'regex:/'.PracticeSchema::REINFORCEMENT_PATTERN.'/uD'],
             'exercise.rubric.alternatives' => ['present', 'array', 'list', 'max:10'],
             'exercise.rubric.alternatives.*' => ['required', 'string', 'max:2000'],
             'exercise.rubric.criteria' => ['required', 'array', 'list', 'min:1', 'max:10'],

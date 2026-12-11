@@ -6,6 +6,9 @@ use App\Domain\Journal\Support\JournalCompactSchema;
 
 final class PracticeSchema
 {
+    // A single line of English and kana can be displayed as plain text by every client.
+    public const REINFORCEMENT_PATTERN = '^[ A-Za-z0-9ぁ-ゖァ-ヺー、。・〜～「」『』“”‘’–—….,!?()\'":-]{1,120}$';
+
     public static function object(array $properties): array
     {
         return ['type' => 'object', 'additionalProperties' => false, 'required' => array_keys($properties), 'properties' => $properties];
@@ -61,6 +64,7 @@ final class PracticeSchema
             'format' => ['type' => 'string', 'enum' => ['dialogue', 'situation', 'combine', 'transform', 'blank']],
             'instruction' => self::text(), 'blocks' => self::blocks(),
             'rubric' => self::object(['objective' => self::text(), 'modelAnswer' => self::text(),
+                'reinforcement' => ['type' => 'string', 'pattern' => self::REINFORCEMENT_PATTERN],
                 'alternatives' => self::list(self::text()), 'criteria' => self::list(self::text())]),
         ]);
     }

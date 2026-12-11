@@ -5,6 +5,7 @@ namespace App\Domain\Study\Actions;
 use App\Domain\Flashcards\Actions\CreateCardAction;
 use App\Domain\Flashcards\Data\CreateCardData;
 use App\Domain\Flashcards\Enums\CardSelectionPolicy;
+use App\Domain\Flashcards\Enums\CardType;
 use App\Domain\Flashcards\Exceptions\CardValidationException;
 use App\Domain\Flashcards\Results\CreateCardResult;
 use App\Domain\Study\Enums\StudyCardCreationKind;
@@ -15,6 +16,7 @@ use App\Domain\Study\Models\StudyCardDraft;
 use App\Domain\Study\Support\CardBookSource;
 use App\Domain\Study\Support\StudyCardDraftOwnerLock;
 use App\Domain\Study\Support\StudyCardDraftRevision;
+use App\Domain\Study\Support\StudyCardImagePrompt;
 use App\Domain\Study\Support\StudyCardPayloadText;
 use App\Domain\Sync\Enums\SyncFeedOperation;
 use App\Support\Identifiers\CanonicalUlid;
@@ -65,44 +67,8 @@ class CreateStudyCardFromDraftAction
             $selectionPolicy,
             $priorityUntil,
         ): CreateCardResult {
-            // Preserve one lock order across draft deletion, commit, and first creation.
-            $this->draftOwnerLock->acquire($userId);
-
-            $draft = StudyCardDraft::query()
-                ->where('user_id', $userId)
-                ->whereKey($canonicalDraftId)
-                ->lockForUpdate()
-                ->first();
-
-            if ($draft === null) {
-                throw StudyCardDraftNotFoundException::notFound();
-            }
-
-            if (! in_array($draft->status, [StudyManualCardDraftStatus::Ready, StudyManualCardDraftStatus::Error], true)) {
-                throw StudyCardDraftConflictException::generatingCannotCreateCard();
-            }
-
-            if ($draft->committed_card_id !== null
-                && CanonicalUlid::normalize((string) $draft->committed_card_id) !== $canonicalCardId) {
-                throw StudyCardDraftConflictException::alreadyCommitted();
-            }
-
-            $promptJson = $draft->prompt_json;
-            $answerJson = $draft->answer_json;
-
-            $frontText = StudyCardPayloadText::frontText($promptJson);
-            $backText = StudyCardPayloadText::backText($answerJson);
-
-            if ($draft->creation_kind === StudyCardCreationKind::AudioRecognition) {
-                $backText ??= throw CardValidationException::missingBackText();
-                // Audio-led prompts intentionally contain only cueAudio. The legacy text column
-                // still needs the spoken expression for search and older card consumers.
-                $frontText ??= $backText;
-            }
-
-            $frontText ??= throw CardValidationException::missingFrontText();
-            $backText ??= throw CardValidationException::missingBackText();
-
+            $draft = $this->lockedDraft($userId, $canonicalDraftId, $canonicalCardId);
+            [$frontText, $backText] = $this->cardTexts($draft);
             $deck = $this->resolveManualStudyDeck->handle($userId);
 
             $result = $this->createCard->handle(CreateCardData::fromInput(
@@ -111,8 +77,8 @@ class CreateStudyCardFromDraftAction
                 frontText: $frontText,
                 backText: $backText,
                 cardType: $draft->card_type,
-                promptJson: $promptJson,
-                answerJson: $answerJson,
+                promptJson: $draft->prompt_json,
+                answerJson: $draft->answer_json,
                 variantGroupId: $draft->variant_group_id,
                 variantSentenceId: $draft->variant_sentence_id,
                 variantKind: $draft->variant_kind,
@@ -135,5 +101,53 @@ class CreateStudyCardFromDraftAction
 
             return $result;
         });
+    }
+
+    private function lockedDraft(int $userId, string $draftId, string $cardId): StudyCardDraft
+    {
+        // Preserve one lock order across draft deletion, commit, and first creation.
+        $this->draftOwnerLock->acquire($userId);
+
+        $draft = StudyCardDraft::query()
+            ->where('user_id', $userId)
+            ->whereKey($draftId)
+            ->lockForUpdate()
+            ->first();
+
+        if ($draft === null) {
+            throw StudyCardDraftNotFoundException::notFound();
+        }
+
+        if (! in_array($draft->status, [StudyManualCardDraftStatus::Ready, StudyManualCardDraftStatus::Error], true)) {
+            throw StudyCardDraftConflictException::generatingCannotCreateCard();
+        }
+
+        if ($draft->committed_card_id !== null
+            && CanonicalUlid::normalize((string) $draft->committed_card_id) !== $cardId) {
+            throw StudyCardDraftConflictException::alreadyCommitted();
+        }
+
+        return $draft;
+    }
+
+    /** @return array{string, string} */
+    private function cardTexts(StudyCardDraft $draft): array
+    {
+        $frontText = StudyCardPayloadText::frontText($draft->prompt_json);
+        $backText = StudyCardPayloadText::backText($draft->answer_json);
+
+        if ($draft->creation_kind === StudyCardCreationKind::AudioRecognition) {
+            // Keep the spoken expression searchable on audio-only cards.
+            $frontText ??= $backText ?? throw CardValidationException::missingBackText();
+        }
+
+        if ($draft->creation_kind === StudyCardCreationKind::ProductionImage && $draft->card_type === CardType::Production) {
+            $frontText ??= StudyCardImagePrompt::fallbackText($draft->user_id, $draft->prompt_json);
+        }
+
+        return [
+            $frontText ?? throw CardValidationException::missingFrontText(),
+            $backText ?? throw CardValidationException::missingBackText(),
+        ];
     }
 }

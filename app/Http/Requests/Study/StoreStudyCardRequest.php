@@ -3,9 +3,12 @@
 namespace App\Http\Requests\Study;
 
 use App\Domain\Flashcards\Enums\CardType;
+use App\Domain\Study\Enums\StudyCardCreationKind;
 use App\Domain\Study\Support\CardBookSource;
+use App\Domain\Study\Support\StudyCardImagePrompt;
 use App\Http\Requests\Study\Concerns\ValidatesStudyCardPayloads;
 use App\Http\Requests\Study\Concerns\ValidatesVocabVariantMetadata;
+use App\Http\Support\AuthenticatedUser;
 use App\Support\Identifiers\CanonicalUlid;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Http\FormRequest;
@@ -29,12 +32,9 @@ class StoreStudyCardRequest extends FormRequest
     {
         $normalized = [];
 
-        foreach (['id'] as $key) {
-            $value = $this->input($key);
-
-            if (is_string($value)) {
-                $normalized[$key] = CanonicalUlid::normalize($value);
-            }
+        $id = $this->input('id');
+        if (is_string($id)) {
+            $normalized['id'] = CanonicalUlid::normalize($id);
         }
 
         foreach (['cardType', 'creationKind'] as $key) {
@@ -83,7 +83,19 @@ class StoreStudyCardRequest extends FormRequest
 
     public function after(): array
     {
-        return [$this->studyCardPayloadAfterValidator()];
+        return [$this->studyCardPayloadAfterValidator(fallbackFrontText: $this->imageFrontText(...))];
+    }
+
+    /** @param array<string, mixed> $data */
+    private function imageFrontText(array $data): ?string
+    {
+        $isImageProduction = array_key_exists('creationKind', $data)
+            ? $data['creationKind'] === StudyCardCreationKind::ProductionImage->value
+            : ($data['cardType'] ?? null) === CardType::Production->value;
+
+        return $isImageProduction
+            ? StudyCardImagePrompt::fallbackText(AuthenticatedUser::id($this), $data['prompt'])
+            : null;
     }
 
     /**

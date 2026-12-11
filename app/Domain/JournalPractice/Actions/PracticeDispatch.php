@@ -9,14 +9,14 @@ use Throwable;
 
 final class PracticeDispatch
 {
-    public static function expire(?string $id): void
+    public static function expire(?string $id): bool
     {
-        PracticeOperation::whereKey($id)->whereIn('status', ['queued', 'running'])
+        return PracticeOperation::whereKey($id)->whereIn('status', ['queued', 'running'])
             ->where('updated_at', '<', now()->subMinutes(3))
-            ->update(['status' => 'failed', 'error' => 'The tutor was interrupted. Your progress is saved. Please retry.']);
+            ->update(['status' => 'failed', 'error' => 'The tutor was interrupted. Your progress is saved. Please retry.']) > 0;
     }
 
-    public static function send(PracticeOperation $operation): void
+    public static function send(PracticeOperation $operation, ?int $delaySeconds = null): void
     {
         try {
             if ($operation->stage === 'answer_check') {
@@ -25,7 +25,7 @@ final class PracticeDispatch
 
                 return;
             }
-            GenerateJournalPractice::dispatch($operation->id, $operation->stage, $operation->repairs, $operation->attempt);
+            GenerateJournalPractice::dispatch($operation->id, $operation->stage, $operation->repairs, $operation->attempt)->delay($delaySeconds);
         } catch (Throwable $error) {
             self::fail($operation->id, $operation->stage, $operation->repairs, $operation->attempt);
             report($error);

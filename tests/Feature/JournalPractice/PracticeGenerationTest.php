@@ -29,8 +29,8 @@ class PracticeGenerationTest extends PracticeTestCase
         $source = $this->source();
         $provider = $this->mock(PracticeProvider::class);
         $provider->shouldReceive('generate')->with('topics', \Mockery::any())->andReturn(PracticeFixture::topics());
-        $provider->shouldReceive('generate')->with('lesson', \Mockery::any())->twice()->andReturn(PracticeFixture::lesson());
-        $provider->shouldReceive('generate')->with('review', \Mockery::any())->twice()->andReturn(
+        $provider->shouldReceive('generate')->with('lesson', \Mockery::any())->times(3)->andReturn(PracticeFixture::lesson());
+        $provider->shouldReceive('generate')->with('review', \Mockery::any())->times(3)->andReturn(
             ['approved' => false, 'issues' => 'Clarify the context.'], ['approved' => true, 'issues' => '']);
         $session = $this->prepare($source)->assertOk()->json('data');
         $this->turn($session, 'select', ['topicIds' => ['point-1']])->assertOk()->assertJsonPath('data.state.phase', 'explanation');

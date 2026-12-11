@@ -3,6 +3,7 @@
 namespace App\Domain\JournalPractice\Support;
 
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 final class PracticeTopics
@@ -18,6 +19,7 @@ final class PracticeTopics
             'topics.*.level' => ['required', 'string', 'max:300'],
             'topics.*.sourceIndexes' => ['required', 'array', 'list', 'min:1', 'max:30'],
             'topics.*.sourceIndexes.*' => ['required', 'integer', 'min:0', 'distinct'],
+            'topics.*.starterObjective' => ['sometimes', 'string', Rule::in(StarterObjective::choices())],
         ])->validate();
         foreach ($data['topics'] as $index => &$topic) {
             self::ground($topic, $source['segments']);

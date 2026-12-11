@@ -52,8 +52,8 @@ class PracticeRecoveryTest extends PracticeTestCase
         $source = $this->source();
         $provider = $this->mock(PracticeProvider::class);
         $provider->shouldReceive('generate')->with('topics', \Mockery::any())->andReturn(PracticeFixture::topics());
-        $provider->shouldReceive('generate')->with('lesson', \Mockery::any())->times(3)->andReturn(PracticeFixture::lesson());
-        $provider->shouldReceive('generate')->with('review', \Mockery::any())->times(3)->andReturn(
+        $provider->shouldReceive('generate')->with('lesson', \Mockery::any())->times(4)->andReturn(PracticeFixture::lesson());
+        $provider->shouldReceive('generate')->with('review', \Mockery::any())->times(4)->andReturn(
             ['approved' => false, 'issues' => 'Unnatural context.'],
             ['approved' => false, 'issues' => 'Still unnatural.'],
             ['approved' => true, 'issues' => '']);

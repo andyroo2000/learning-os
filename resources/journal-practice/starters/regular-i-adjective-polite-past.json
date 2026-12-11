@@ -1,0 +1,33 @@
+{
+  "teaching": {
+    "title": "The polite past of an い-adjective",
+    "explanation": "To say how something was, replace the final い of a regular い-adjective with かった. Add です for a polite reply.",
+    "examples": [
+      {
+        "speaker": "",
+        "text": "このかばんは重[おも]かったです。",
+        "translation": "This bag was heavy."
+      }
+    ]
+  },
+  "exercise": {
+    "format": "situation",
+    "instruction": "Your teacher asks about yesterday’s soup. Say politely that the soup was hot. Mention the soup and use the past form of あつい.",
+    "blocks": [
+      {
+        "speaker": "",
+        "text": "熱[あつ]い",
+        "translation": "hot (as with food)"
+      }
+    ],
+    "rubric": {
+      "objective": "Use the polite affirmative past of a regular い-adjective to describe the soup.",
+      "modelAnswer": "スープは熱[あつ]かったです。",
+      "alternatives": [],
+      "criteria": [
+        "Say the soup was hot using the past form あつかった.",
+        "Use polite Japanese. Accept kana or kanji and natural differences in particles or modifiers."
+      ]
+    }
+  }
+}

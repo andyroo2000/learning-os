@@ -20,11 +20,19 @@ class PracticeLookaheadTest extends PracticeTestCase
         $source = $this->source();
         $this->provider();
         $session = $this->prepare($source)->assertOk()->json('data');
-        $session = $this->turn($session, 'select', ['topicIds' => ['point-1']])->assertOk()->json('data');
-        $this->assertArrayNotHasKey('aheadId', PracticeSession::findOrFail($session['id'])->state);
         Queue::fake();
+        $selected = $this->turn($session, 'select', ['topicIds' => ['point-1']])->assertOk()->json('data');
+        $first = PracticeOperation::findOrFail(PracticeSession::findOrFail($selected['id'])->pending_id);
+        $this->runStage($first);
+        Queue::fake(); // Count only the follow-up dispatches.
+        $this->runStage($first);
+        $url = '/api/journal/practice/'.$selected['id'];
+        $opened = $this->getJson($url)->assertOk()->assertJsonPath('data.state.phase', 'explanation')->json('data');
+        $ahead = $this->slot($opened)->id;
+        $session = $this->turn($opened, 'ready')->assertOk()->assertJsonPath('data.busy', false)->json('data');
+        $this->assertSame($ahead, $this->slot($session)->id);
 
-        return $this->turn($session, 'ready')->assertOk()->assertJsonPath('data.busy', false)->json('data');
+        return $session;
     }
 
     private function slot(array $session): PracticeOperation

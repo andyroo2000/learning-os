@@ -13,24 +13,34 @@ use RuntimeException;
 
 final class PracticeCompletion
 {
-    public function handle(PracticeOperation $operation, array $output): ?PracticeOperation
+    public function handle(PracticeOperation $operation, array $output, bool $fromCatalog = false): ?PracticeOperation
     {
-        return $this->whileOwned($operation, function (PracticeSession $session, PracticeOperation $current) use ($output): ?PracticeOperation {
+        return $this->whileOwned($operation, function (PracticeSession $session, PracticeOperation $current) use ($output, $fromCatalog): ?PracticeOperation {
             if ($current->stage === 'lesson') {
-                return $this->queue($current, 'review', ['lesson' => $output]);
+                return $this->queue($current, 'review', ['lesson' => $output, 'fromCatalog' => $fromCatalog]);
             }
             if ($current->stage === 'review' && ! $output['approved']) {
-                if ($current->repairs >= 1) {
-                    throw new RuntimeException('The generated lesson did not pass its quality review.');
-                }
-                $current->repairs++;
-
-                return $this->queue($current, 'lesson', [...$current->draft, 'issues' => $output['issues']]);
+                return $this->rejected($current, $output['issues']);
             }
             $this->publish($session, $current, $output);
 
             return null;
         });
+    }
+
+    private function rejected(PracticeOperation $current, string $issues): PracticeOperation
+    {
+        if ($current->draft['fromCatalog'] ?? false) {
+            // A rejected stock lesson earns no publication. Start the usual author/review
+            // pipeline with a fresh job identity and its normal one-repair budget.
+            $current->attempt++;
+        } elseif ($current->repairs < 1) {
+            $current->repairs++;
+        } else {
+            throw new RuntimeException('The generated lesson did not pass its quality review.');
+        }
+
+        return $this->queue($current, 'lesson', ['lesson' => $current->draft['lesson'], 'issues' => $issues]);
     }
 
     public function deferAnswer(PracticeOperation $operation): ?PracticeOperation
@@ -72,7 +82,11 @@ final class PracticeCompletion
             return;
         }
         $state = $this->state($session->state, $current, $output);
-        PracticeLookahead::refill($session, $state);
+        if ($current->stage === 'topics') {
+            PracticeStarter::warm($session, $state);
+        } else {
+            PracticeLookahead::refill($session, $state);
+        }
         $session->forceFill(['state' => $state, 'version' => $session->version + 1, 'pending_id' => null])->save();
     }
 

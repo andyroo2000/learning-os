@@ -8,6 +8,8 @@ use App\Domain\JournalPractice\Services\PracticeAnswerCheck;
 use App\Domain\JournalPractice\Services\PracticeProvider;
 use App\Domain\JournalPractice\Support\PracticeContext;
 use App\Domain\JournalPractice\Support\PracticeOutput;
+use Exception;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 final class ProcessPractice
@@ -37,17 +39,39 @@ final class ProcessPractice
 
                 return;
             }
-            $category = empty($operation->input['lookahead']) ? 'journal.practice.' : 'journal.practice.ahead.';
-            $output = JournalUsage::entry($operation->session->entry, $category.$stage,
-                fn () => $this->provider->generate($stage, PracticeContext::forOperation($operation)));
-            $validated = PracticeOutput::validate($operation, $output);
-            $next = $this->completion->handle($operation, $validated);
+            $category = match ($operation->input['action'] ?? null) {
+                'starter' => 'journal.practice.starter.',
+                default => empty($operation->input['lookahead']) ? 'journal.practice.' : 'journal.practice.ahead.',
+            };
+            $catalog = CatalogFirstLesson::forOperation($operation);
+            $validated = $catalog ?? JournalUsage::entry($session->entry, $category.$stage, fn () => $this->generate($operation));
+            $next = $this->completion->handle($operation, $validated, fromCatalog: $catalog !== null);
             if ($next !== null) {
                 PracticeDispatch::send($next);
             }
         } catch (Throwable $error) {
             PracticeDispatch::fail($id, $stage, $repairs, $attempt);
             report($error);
+        }
+    }
+
+    private function generate(PracticeOperation $operation): array
+    {
+        $context = PracticeContext::forOperation($operation);
+        $reason = 'provider';
+        try {
+            $output = $this->provider->generate($operation->stage, $context);
+            $reason = 'validation';
+
+            return PracticeOutput::validate($operation, $output);
+        } catch (Exception $error) {
+            if (! PracticeProvider::usesFastModel($operation->stage)) {
+                throw $error;
+            }
+
+            Log::info('Journal Practice tutor fallback', ['stage' => $operation->stage, 'reason' => $reason]);
+
+            return PracticeOutput::validate($operation, $this->provider->tutor($operation->stage, $context));
         }
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Study\Support;
 
+use App\Domain\Flashcards\Enums\CardType;
 use App\Domain\Flashcards\Models\Card;
 
 final class StudyCardListText
@@ -10,11 +11,8 @@ final class StudyCardListText
 
     public static function displayText(Card $card): string
     {
-        return self::payloadField($card->prompt_json, [
-            'cueText',
-            'clozeDisplayText',
-            'clozeText',
-        ])
+        return self::payloadField($card->prompt_json, ['cueText'])
+            ?? self::clozeLabel($card)
             ?? self::payloadField($card->answer_json, [
                 'expression',
                 'restoredText',
@@ -22,6 +20,16 @@ final class StudyCardListText
             ])
             ?? self::stringField($card->front_text)
             ?? 'Untitled card';
+    }
+
+    private static function clozeLabel(Card $card): ?string
+    {
+        // Queue and learning path rows show the same blanks as the review front.
+        $front = ($card->getAttributes()['card_type'] ?? null) === CardType::Cloze->value
+            ? StudyCardPresentation::fromCard($card)['front']['text']
+            : null;
+
+        return $front ?? self::payloadField($card->prompt_json, ['clozeDisplayText', 'clozeText']);
     }
 
     public static function meaning(Card $card): ?string

@@ -25,6 +25,10 @@ class StudyVocabBundleGeneratorTest extends TestCase
         $this->assertCount(StudyVocabBundleGenerator::DRAFT_COUNT, $bundle['variants']);
         $this->assertSame('この会社で働いています。', $bundle['sentences'][0]['sentenceJp']);
         $this->assertSame('sentence_audio_recognition', $bundle['variants'][0]['variantKind']->value);
+        $this->assertSame(['cueText' => 'この会社で働いています。'], $bundle['variants'][3]['prompt']);
+        $this->assertSame('この会社[かいしゃ]で働[はたら]いています。', $bundle['variants'][3]['answer']['expressionReading']);
+        $this->assertSame(['cueText' => '会社'], $bundle['variants'][7]['prompt']);
+        $this->assertSame('会社[かいしゃ]', $bundle['variants'][7]['answer']['expressionReading']);
         $this->assertSame('sentence_cloze', $bundle['variants'][10]['variantKind']->value);
         $this->assertSame('sentence_production', $bundle['variants'][11]['variantKind']->value);
         $this->assertSame('production-text', $bundle['variants'][11]['creationKind']->value);
@@ -80,8 +84,8 @@ class StudyVocabBundleGeneratorTest extends TestCase
         $this->assertSame('sentence_text_recognition', $bundle['variants'][1]['variantKind']->value);
         $this->assertSame([
             'cueText' => $response['sentences'][1]['sentenceJp'],
-            'cueReading' => $response['sentences'][1]['sentenceReading'],
         ], $bundle['variants'][1]['prompt']);
+        $this->assertSame($response['sentences'][1]['sentenceReading'], $bundle['variants'][1]['answer']['expressionReading']);
         $this->assertNull($bundle['variants'][1]['imagePrompt']);
     }
 

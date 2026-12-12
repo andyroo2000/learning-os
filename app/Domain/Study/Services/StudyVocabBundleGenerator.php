@@ -385,7 +385,7 @@ PROMPT;
             ),
             $this->variant(
                 StudyCardCreationKind::TextRecognition,
-                ['cueText' => $target['word'], 'cueReading' => $target['reading']],
+                ['cueText' => $target['word']],
                 $wordAnswer,
                 ['kind' => VocabVariantKind::WordTextRecognition, 'stage' => 4],
             ),
@@ -478,7 +478,7 @@ PROMPT;
             $creationKind,
             $creationKind === StudyCardCreationKind::AudioRecognition
                 ? []
-                : ['cueText' => $sentence['sentenceJp'], 'cueReading' => $sentence['sentenceReading']],
+                : ['cueText' => $sentence['sentenceJp']],
             [
                 'expression' => $sentence['sentenceJp'],
                 'expressionReading' => $sentence['sentenceReading'],

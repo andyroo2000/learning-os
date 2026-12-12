@@ -28,14 +28,16 @@ class StudyCardClozePresentationApiTest extends TestCase
 
         $this->getJson("/api/study/browser/{$card->id}")->assertOk()
             ->assertJsonPath('cards.0.presentation.front.text', 'この本はとても[...]。')
-            ->assertJsonPath('cards.0.presentation.front.ruby', 'この 本[ほん]は とても [...]。')
+            ->assertJsonPath('cards.0.presentation.front.ruby', 'この本[ほん]はとても[...]。')
             ->assertJsonPath('cards.0.presentation.answer.ruby', $answer['restoredTextReading']);
 
         $this->patchJson("/api/study/cards/{$card->id}", [
             'prompt' => $prompt,
             'answer' => [...$answer, 'notes' => 'A useful book.'],
         ])->assertOk()
-            ->assertJsonPath('presentation.front.ruby', 'この 本[ほん]は とても [...]。')
+            ->assertJsonPath('presentation.front.text', 'この本はとても[...]。')
+            ->assertJsonPath('presentation.front.ruby', 'この本[ほん]はとても[...]。')
+            ->assertJsonPath('presentation.answer.ruby', $answer['restoredTextReading'])
             ->assertJsonPath('answer.restoredTextReading', $answer['restoredTextReading']);
 
         $this->assertSame($answer['restoredTextReading'], $card->refresh()->answer_json['restoredTextReading']);

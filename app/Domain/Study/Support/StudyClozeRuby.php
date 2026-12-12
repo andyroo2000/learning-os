@@ -9,8 +9,7 @@ final class StudyClozeRuby
         if (! self::hasMaskInputs($display, $restored, $ruby)) {
             return null;
         }
-
-        if (! self::maskMatchesRestoredText($display, $restored, $ruby)) {
+        if (substr_count($display, '[...]') !== 1) {
             return null;
         }
 
@@ -19,34 +18,21 @@ final class StudyClozeRuby
             return null;
         }
 
-        // Imported readings may add word-separating spaces. Slice in the reading's
-        // own plain-text coordinates, never offsets from the unspaced answer.
-        $rubyPlain = StudyRubyText::rubyPlainText($ruby);
-        $prefixLength = self::rubyAffixLength($rubyPlain, $prefix, fromStart: true);
-        $suffixLength = self::rubyAffixLength($rubyPlain, $suffix, fromStart: false);
-        $length = mb_strlen($rubyPlain);
-        if ($prefixLength === null || $suffixLength === null) {
+        // Both editors use the sentence's spacing. Imported readings often insert
+        // extra spaces between words, so index the annotations without whitespace.
+        $plain = StudyRubyText::withoutWhitespace($restored);
+        if (StudyRubyText::withoutWhitespace(StudyRubyText::rubyPlainText($ruby)) !== $plain) {
             return null;
         }
-        if ($prefixLength + $suffixLength > $length) {
+        $start = mb_strlen(StudyRubyText::withoutWhitespace($prefix));
+        $end = mb_strlen($plain) - mb_strlen(StudyRubyText::withoutWhitespace($suffix));
+        if ($start >= $end) {
             return null;
         }
 
-        return StudyRubyText::sliceRuby($ruby, 0, $prefixLength)
-            .'[...]'.StudyRubyText::sliceRuby($ruby, $length - $suffixLength, $length);
-    }
+        $annotations = StudyRubyText::annotations($ruby);
 
-    private static function rubyAffixLength(string $rubyPlain, string $affix, bool $fromStart): ?int
-    {
-        if ($affix === '') {
-            return 0;
-        }
-        $characters = mb_str_split(StudyRubyText::withoutWhitespace($affix));
-        $quoted = array_map(fn (string $character): string => preg_quote($character, '/'), $characters);
-        $pattern = '\\s*'.implode('\\s*', $quoted).'\\s*';
-        $pattern = $fromStart ? '/\\A'.$pattern.'/u' : '/'.$pattern.'\\z/u';
-
-        return preg_match($pattern, $rubyPlain, $matches) === 1 ? mb_strlen($matches[0]) : null;
+        return self::annotate($prefix, 0, $annotations).'[...]'.self::annotate($suffix, $end, $annotations);
     }
 
     private static function hasMaskInputs(?string $display, ?string $restored, ?string $ruby): bool
@@ -54,9 +40,23 @@ final class StudyClozeRuby
         return $display !== null && $restored !== null && $ruby !== null && StudyRubyText::hasRuby($ruby);
     }
 
-    private static function maskMatchesRestoredText(string $display, string $restored, string $ruby): bool
+    /** @param array<int, array{base:string, reading:string}> $annotations */
+    private static function annotate(string $text, int $position, array $annotations): string
     {
-        return substr_count($display, '[...]') === 1
-            && StudyRubyText::withoutWhitespace(StudyRubyText::rubyPlainText($ruby)) === StudyRubyText::withoutWhitespace($restored);
+        $result = '';
+        foreach (mb_str_split($text) as $character) {
+            $result .= $character;
+            if (StudyRubyText::withoutWhitespace($character) === '') {
+                continue;
+            }
+            $position++;
+            $annotation = $annotations[$position] ?? null;
+            // A cut through a compound must never show the full word's pronunciation.
+            if ($annotation !== null && str_ends_with($result, $annotation['base'])) {
+                $result .= '['.$annotation['reading'].']';
+            }
+        }
+
+        return $result;
     }
 }

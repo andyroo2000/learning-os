@@ -11,8 +11,9 @@ final class LearnTutorContract
 {
     public static function schema(): array
     {
-        return ['type' => 'object', 'additionalProperties' => false, 'required' => ['kind', 'message', 'segments'], 'properties' => [
+        return ['type' => 'object', 'additionalProperties' => false, 'required' => ['kind', 'accepted', 'message', 'segments'], 'properties' => [
             'kind' => ['type' => 'string', 'enum' => ['answer', 'clarify', 'acknowledge']],
+            'accepted' => ['type' => 'boolean'],
             'message' => ['type' => 'string'],
             'segments' => JournalCompactSchema::definition()['properties']['segments'],
         ]];
@@ -22,6 +23,7 @@ final class LearnTutorContract
     {
         $data = Validator::make($output, [
             'kind' => [$action === 'message' ? 'required' : 'sometimes', 'in:answer,clarify,acknowledge'],
+            'accepted' => ['required', 'boolean:strict'],
             'message' => ['required', 'string', 'max:6000'],
             'segments' => ['present', 'array', 'max:100'],
         ])->validate();
@@ -37,6 +39,9 @@ final class LearnTutorContract
         ]);
 
         // Reuse Journal's exact-source validation, but never expose a polished replacement document.
-        return ['kind' => $kind, 'message' => $data['message'], 'segments' => $validated['segments']];
+        // A required correction needs a retry. An optional style note can accompany an accepted answer.
+        $accepted = $data['accepted'] && ! in_array('correction', array_column($validated['segments'], 'kind'), true);
+
+        return ['kind' => $kind, 'accepted' => $accepted, 'message' => $data['message'], 'segments' => $validated['segments']];
     }
 }

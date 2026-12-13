@@ -12,7 +12,7 @@ class LearnProviderTest extends TestCase
 {
     private function response(string $reading): array
     {
-        $feedback = ['message' => 'Ready to continue?', 'segments' => [[
+        $feedback = ['accepted' => false, 'message' => 'Ready to continue?', 'segments' => [[
             'reading' => $reading, 'kind' => 'plain', 'suggestionReading' => null,
             'explanationReading' => null, 'replacementReading' => null,
         ]]];

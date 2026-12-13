@@ -13,7 +13,8 @@ class LearnTurnRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['action' => ['required', 'in:message,answer,clarify,next,previous,restart,review,understand,ready,workbook,reflect'],
+        return ['action' => ['required', 'in:message,answer,clarify,practice,skipPractice,next,previous,restart,review,understand,ready,workbook,reflect'],
+            'guided' => ['sometimes', 'boolean:strict'],
             'requestId' => ['required', 'uuid'], 'expectedVersion' => ['required', 'integer', 'min:1'],
             'text' => ['required_if:action,message,answer,clarify', 'nullable', 'string', 'max:3000', 'not_regex:/\x00/']];
     }

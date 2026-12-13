@@ -31,6 +31,8 @@ final class LearnProgress
         abort_unless($state['phase'] === 'check' && $state['index'] > 0, 422, 'There is no previous explanation here.');
         $state = LearnNavigation::remember($state);
 
+        unset($state['practiceOffer']);
+
         return LearnNavigation::restoreAnswer([...$state, 'index' => $state['index'] - 1, 'answered' => false]);
     }
 

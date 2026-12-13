@@ -8,6 +8,7 @@ use App\Domain\Learn\Services\GenerateLearnFeedback;
 use App\Domain\Learn\Support\LearnCatalog;
 use App\Domain\Learn\Support\LearnNavigation;
 use App\Domain\Learn\Support\LearnProgress;
+use Illuminate\Support\Arr;
 use Throwable;
 
 final class RespondToLearnSession
@@ -50,7 +51,14 @@ final class RespondToLearnSession
         if ($input['action'] === 'restart') {
             return LearnProgress::initial();
         }
-        abort_if($input['action'] === 'answer' && ! $this->catalog->prompt($lesson, $state), 422, 'There is no question to answer yet.');
+
+        return $this->reply($lesson, $state, $input, $tutor);
+    }
+
+    private function reply(array $lesson, array $state, array $input, string $tutor): array
+    {
+        $prompt = $this->catalog->prompt($lesson, $state);
+        abort_if($input['action'] === 'answer' && ! $prompt, 422, 'There is no question to answer yet.');
         abort_if(count($state['turns']) >= 160, 422, 'This session is full. Restart the lesson to continue.');
         try {
             $feedback = $this->tutor->handle($lesson, $state, $input, $tutor);
@@ -59,10 +67,22 @@ final class RespondToLearnSession
             abort(503, 'The tutor could not respond. Your answer has not been submitted; please try again.');
         }
 
-        // Save the exchange against its original prompt and advance in the same versioned write.
-        $replied = LearnProgress::reply($state, $input, [...$feedback, 'prompt' => $this->catalog->prompt($lesson, $state)]);
-        $turn = $replied['turns'][array_key_last($replied['turns'])];
+        // Keep the provider verdict out of the transcript and the next prompt's context.
+        $accepted = Arr::pull($feedback, 'accepted', false);
+        $replied = LearnProgress::reply($state, $input, [...$feedback, 'prompt' => $prompt]);
 
-        return $turn['kind'] === 'acknowledge' ? LearnProgress::advance($replied, $lesson) : $replied;
+        return $this->shouldAdvance($replied, $input['action'], $accepted) ? LearnProgress::advance($replied, $lesson) : $replied;
+    }
+
+    private function shouldAdvance(array $state, string $action, bool $accepted): bool
+    {
+        // Legacy clients send a separate next action after an explicit answer.
+        if ($action !== 'message') {
+            return false;
+        }
+        $turn = $state['turns'][array_key_last($state['turns'])];
+
+        return $turn['kind'] === 'acknowledge'
+            || ($turn['kind'] === 'answer' && $state['phase'] === 'exercise' && $accepted);
     }
 }

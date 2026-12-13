@@ -32,7 +32,7 @@ class LearnMessageTest extends LearnFeatureTestCase
 
     private function feedback(string $kind, string $reading = ''): array
     {
-        return ['kind' => $kind, 'message' => 'Does that make sense?', 'segments' => $reading === '' ? [] : [[
+        return ['kind' => $kind, 'accepted' => false, 'message' => 'Does that make sense?', 'segments' => $reading === '' ? [] : [[
             'reading' => $reading, 'kind' => 'plain', 'suggestionReading' => null,
             'explanationReading' => null, 'replacementReading' => null,
         ]]];
@@ -138,6 +138,52 @@ class LearnMessageTest extends LearnFeatureTestCase
         Http::assertNothingSent();
     }
 
+    public function test_accepted_post_office_fragment_preserves_feedback_and_advances_once_even_on_replay(): void
+    {
+        $session = $this->turn($this->openLesson('quartet-1-nara'), 'message', 'はい')->assertOk()->json('data');
+        $url = '/api/learn/sessions/'.$session['id'];
+        $input = ['action' => 'message', 'text' => '郵便局', 'requestId' => (string) Str::uuid(), 'expectedVersion' => $session['version']];
+        $message = 'This works. The noun connects directly to なら.';
+        $this->provider([...$this->feedback('answer', '郵便局[ゆうびんきょく]'), 'accepted' => true, 'message' => $message]);
+        $result = $this->postJson($url.'/turn', $input)->assertOk()->assertJsonPath('data.version', 3)
+            ->assertJsonPath('data.stepIndex', 2)->assertJsonPath('data.state.phase', 'check')
+            ->assertJsonPath('data.prompt.id', 'work')->assertJsonPath('data.state.answered', false)
+            ->assertJsonPath('data.state.turns.1.stepKey', 'exercise:0')->assertJsonPath('data.state.turns.1.prompt.id', 'nara-1')
+            ->assertJsonPath('data.state.turns.1.segments.0.text', '郵便局')->assertJsonPath('data.state.turns.1.kind', 'answer')
+            ->assertJsonPath('data.state.turns.1.message', $message)->assertJsonMissingPath('data.state.turns.1.accepted')
+            ->assertJsonCount(2, 'data.state.turns')->json('data');
+        $this->postJson($url.'/turn', $input)->assertOk()->assertJsonPath('data', $result);
+        $this->turn($session, 'next')->assertConflict();
+        $this->getJson($url)->assertOk()->assertJsonPath('data', $result);
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => in_array('accepted', $request['text']['format']['schema']['required'], true)
+            && $request['text']['format']['schema']['properties']['accepted']['type'] === 'boolean');
+    }
+
+    public function test_only_an_accepted_revision_advances_after_feedback_and_a_clarification(): void
+    {
+        $session = $this->turn($this->openLesson('quartet-1-nara'), 'next')->assertOk()->json('data');
+        $this->provider([...$this->feedback('answer', 'バス'), 'message' => 'Which destination did the student mention?']);
+        $session = $this->turn($session, 'message', 'バス')->assertOk()->assertJsonPath('data.prompt.id', 'nara-1')
+            ->assertJsonPath('data.state.answered', true)->assertJsonPath('data.stepIndex', 1)->json('data');
+        $this->provider([...$this->feedback('clarify'), 'accepted' => true]);
+        $session = $this->turn($session, 'message', 'Could I use a noun?')->assertOk()->assertJsonPath('data.prompt.id', 'nara-1')->json('data');
+        $this->provider([...$this->feedback('answer', 'ゆうびんきょく'), 'accepted' => true]);
+        $this->turn($session, 'message', 'ゆうびんきょく')->assertOk()->assertJsonPath('data.prompt.id', 'work')
+            ->assertJsonPath('data.stepIndex', 2)->assertJsonCount(3, 'data.state.turns');
+    }
+
+    public function test_correction_overrides_contradictory_acceptance_and_keeps_the_question_open(): void
+    {
+        $session = $this->turn($this->openLesson('quartet-1-nara'), 'next')->assertOk()->json('data');
+        $this->provider(['kind' => 'answer', 'accepted' => true, 'message' => 'Try the noun alone.', 'segments' => [[
+            'kind' => 'correction', 'reading' => 'ゆうびんきょくだ', 'suggestionReading' => 'ゆうびんきょく',
+            'explanationReading' => 'Remove だ.', 'replacementReading' => 'ゆうびんきょく',
+        ]]]);
+        $this->turn($session, 'message', 'ゆうびんきょくだ')->assertOk()->assertJsonPath('data.prompt.id', 'nara-1')
+            ->assertJsonPath('data.state.turns.0.segments.0.kind', 'correction');
+    }
+
     public function test_standalone_yeses_move_through_explanations_and_review_without_skipping_points(): void
     {
         $session = $this->openLesson('quartet-1-toieba');
@@ -156,6 +202,44 @@ class LearnMessageTest extends LearnFeatureTestCase
         $this->turn($session, 'message', 'yes')->assertOk()->assertJsonPath('data.state.turns.5.stepKey', 'review:1:0')
             ->assertJsonPath('data.state.reviewing', true)->assertJsonPath('data.prompt.id', 'sushi');
         Http::assertNothingSent();
+    }
+
+    public function test_accepted_answers_reach_grouped_practice_then_completion_and_review(): void
+    {
+        $session = $this->openLesson('quartet-1-toori');
+        $this->provider([...$this->feedback('answer', 'とおり'), 'accepted' => true]);
+        foreach (['cooking', 'party', 'teacher', 'fuji', 'plan'] as $id) {
+            $session = $this->turn($session, 'message', 'はい')->assertOk()->assertJsonPath('data.prompt.id', $id)->json('data');
+            $session = $this->turn($session, 'message', 'とおり')->assertOk()->json('data');
+        }
+        $this->assertSame('test', $session['prompt']['id']);
+        $this->assertFalse($session['state']['answered']);
+        $session = $this->turn($session, 'message', 'とおり')->assertOk()->assertJsonPath('data.state.phase', 'complete')
+            ->assertJsonPath('data.state.completed', true)->assertJsonPath('data.state.turns.10.prompt.id', 'test')
+            ->assertJsonPath('data.nextStep', null)->json('data');
+        $session = $this->turn($session, 'review')->assertOk()->assertJsonPath('data.prompt.id', 'connection')->json('data');
+        $this->turn($session, 'message', 'はい')->assertOk()->assertJsonPath('data.prompt.id', 'matching');
+        Http::assertSentCount(6);
+    }
+
+    public function test_workbook_keeps_explicit_next_for_legacy_answers_and_advances_chat_answers(): void
+    {
+        $session = $this->turn($this->openLesson('quartet-1-nara'), 'workbook')->assertOk()->json('data');
+        $this->provider([...$this->feedback('answer', 'ゆうびんきょく'), 'accepted' => true]);
+        $session = $this->turn($session, 'answer', 'ゆうびんきょく')->assertOk()
+            ->assertJsonPath('data.prompt.id', 'nara-1')->assertJsonPath('data.state.answered', true)->json('data');
+        $this->turn($session, 'message', 'ゆうびんきょく')->assertOk()
+            ->assertJsonPath('data.prompt.id', 'nara-2')->assertJsonPath('data.state.answered', false);
+    }
+
+    public function test_invalid_verdict_cannot_commit_the_answer_or_advance_the_exercise(): void
+    {
+        $session = $this->turn($this->openLesson('quartet-1-nara'), 'next')->assertOk()->json('data');
+        $this->provider([...$this->feedback('answer', 'ゆうびんきょく'), 'accepted' => 'false']);
+        $this->turn($session, 'message', 'ゆうびんきょく')->assertStatus(503);
+        Http::assertSentCount(2);
+        $this->getJson('/api/learn/sessions/'.$session['id'])->assertOk()->assertJsonPath('data.busy', false)
+            ->assertJsonPath('data.version', $session['version'])->assertJsonPath('data.state', $session['state']);
     }
 
     public function test_qualified_or_uncertain_yeses_use_the_tutor_and_keep_the_current_explanation(): void

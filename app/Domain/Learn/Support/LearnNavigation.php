@@ -15,7 +15,7 @@ final class LearnNavigation
         if (isset($state['practiceAfterIndex'])) {
             return $state;
         }
-        $bookmark = array_intersect_key($state, array_flip(['index', 'answered', 'reviewing', 'reviewRun']));
+        $bookmark = array_intersect_key($state, array_flip(['index', 'answered', 'reviewing', 'reviewRun', 'guided']));
 
         return [...$state, 'completed' => self::completed($state),
             'bookmarks' => [...($state['bookmarks'] ?? []), $state['phase'] => $bookmark]];
@@ -25,11 +25,12 @@ final class LearnNavigation
     {
         abort_if(in_array($phase, ['ready', 'exercise'], true) && count($lesson['exercises']) === 0, 422, 'This point has no dedicated workbook exercise set.');
         abort_if($phase === 'complete' && ! self::completed($state), 422, 'Finish the lesson before reflecting on this set.');
+        unset($state['practiceOffer']);
         if ($phase === $state['phase'] && ! isset($state['practiceAfterIndex'])) {
             return $state;
         }
         $state = self::remember($state);
-        unset($state['practiceAfterIndex']);
+        unset($state['practiceAfterIndex'], $state['guided']);
         $bookmark = $state['bookmarks'][$phase] ?? ['index' => 0, 'answered' => false];
         $next = [...$state, 'reviewing' => false, ...$bookmark, 'phase' => $phase];
 

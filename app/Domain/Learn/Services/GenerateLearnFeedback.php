@@ -5,6 +5,7 @@ namespace App\Domain\Learn\Services;
 use App\Domain\Learn\Support\LearnCatalog;
 use App\Domain\Learn\Support\LearnTutorContract;
 use App\Support\Usage\ProviderUsage;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
@@ -70,10 +71,14 @@ class GenerateLearnFeedback
 
     private function payload(array $lesson, array $state, array $input, string $tutor): array
     {
+        $conversation = array_map(
+            fn (array $turn) => Arr::only($turn, ['id', 'stepKey', 'text', 'kind', 'message', 'segments', 'prompt']),
+            array_slice($state['turns'], -12),
+        );
         $context = ['lesson' => $lesson['title'], 'reference' => $lesson['reference'],
             'teachingNotes' => $lesson['teachingNotes'], 'phase' => $state['phase'],
             'prompt' => app(LearnCatalog::class)->prompt($lesson, $state), 'tutor' => $tutor,
-            'conversation' => array_slice($state['turns'], -12), 'action' => $input['action'], 'text' => $input['text']];
+            'conversation' => $conversation, 'action' => $input['action'], 'text' => $input['text']];
 
         return ['model' => config('journal.model'), 'reasoning' => ['effort' => config('journal.reasoning_effort')],
             'store' => false, 'max_output_tokens' => 10000,

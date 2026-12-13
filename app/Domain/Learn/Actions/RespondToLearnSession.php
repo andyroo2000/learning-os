@@ -6,7 +6,9 @@ use App\Domain\Journal\Actions\GetJournalTutor;
 use App\Domain\Learn\Models\LearnSession;
 use App\Domain\Learn\Services\GenerateLearnFeedback;
 use App\Domain\Learn\Support\LearnCatalog;
+use App\Domain\Learn\Support\LearnGuidedPractice;
 use App\Domain\Learn\Support\LearnNavigation;
+use App\Domain\Learn\Support\LearnPracticeSequence;
 use App\Domain\Learn\Support\LearnProgress;
 use Illuminate\Support\Arr;
 use Throwable;
@@ -57,9 +59,17 @@ final class RespondToLearnSession
 
     private function reply(array $lesson, array $state, array $input, string $tutor): array
     {
+        $state = LearnGuidedPractice::optIn($state, $lesson, $input);
         $prompt = $this->catalog->prompt($lesson, $state);
         abort_if($input['action'] === 'answer' && ! $prompt, 422, 'There is no question to answer yet.');
         abort_if(count($state['turns']) >= 160, 422, 'This session is full. Restart the lesson to continue.');
+        if (in_array($input['action'], ['practice', 'skipPractice'], true)) {
+            return LearnGuidedPractice::choose($state, $lesson, $input, $prompt);
+        }
+        if (isset($state['practiceOffer'])) {
+            // Only a choice resolves an offer. A follow-up question can never re-grade the answer.
+            $input['action'] = 'clarify';
+        }
         try {
             $feedback = $this->tutor->handle($lesson, $state, $input, $tutor);
         } catch (Throwable $error) {
@@ -71,18 +81,30 @@ final class RespondToLearnSession
         $accepted = Arr::pull($feedback, 'accepted', false);
         $replied = LearnProgress::reply($state, $input, [...$feedback, 'prompt' => $prompt]);
 
-        return $this->shouldAdvance($replied, $input['action'], $accepted) ? LearnProgress::advance($replied, $lesson) : $replied;
+        // Legacy clients send a separate next action after an explicit answer.
+        return $input['action'] === 'message' ? $this->afterMessage($replied, $lesson, $accepted) : $replied;
     }
 
-    private function shouldAdvance(array $state, string $action, bool $accepted): bool
+    private function afterMessage(array $state, array $lesson, bool $accepted): array
     {
-        // Legacy clients send a separate next action after an explicit answer.
-        if ($action !== 'message') {
-            return false;
+        $index = array_key_last($state['turns']);
+        $kind = $state['turns'][$index]['kind'];
+        $exerciseAnswer = $kind === 'answer' && $state['phase'] === 'exercise';
+        if ($exerciseAnswer && $accepted) {
+            $state['turns'][$index]['correct'] = true;
+        } elseif ($kind !== 'acknowledge') {
+            return $state;
         }
-        $turn = $state['turns'][array_key_last($state['turns'])];
+        if (! empty($state['guided']) && LearnPracticeSequence::practice($state, $lesson)) {
+            return LearnGuidedPractice::offer($state, $index);
+        }
 
-        return $turn['kind'] === 'acknowledge'
-            || ($turn['kind'] === 'answer' && $state['phase'] === 'exercise' && $accepted);
+        // Keep the original destination even if the learner later navigates elsewhere.
+        $next = LearnProgress::advance($state, $lesson);
+        if ($exerciseAnswer) {
+            $next['turns'][$index]['nextStepKey'] = LearnProgress::stepKey($next);
+        }
+
+        return $next;
     }
 }

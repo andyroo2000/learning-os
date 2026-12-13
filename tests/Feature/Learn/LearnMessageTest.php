@@ -143,7 +143,7 @@ class LearnMessageTest extends LearnFeatureTestCase
         $session = $this->turn($this->openLesson('quartet-1-nara'), 'message', 'はい')->assertOk()->json('data');
         $url = '/api/learn/sessions/'.$session['id'];
         $input = ['action' => 'message', 'text' => '郵便局', 'requestId' => (string) Str::uuid(), 'expectedVersion' => $session['version']];
-        $message = 'This works. The noun connects directly to なら.';
+        $message = 'The noun connects directly to なら.';
         $this->provider([...$this->feedback('answer', '郵便局[ゆうびんきょく]'), 'accepted' => true, 'message' => $message]);
         $result = $this->postJson($url.'/turn', $input)->assertOk()->assertJsonPath('data.version', 3)
             ->assertJsonPath('data.stepIndex', 2)->assertJsonPath('data.state.phase', 'check')
@@ -151,6 +151,8 @@ class LearnMessageTest extends LearnFeatureTestCase
             ->assertJsonPath('data.state.turns.1.stepKey', 'exercise:0')->assertJsonPath('data.state.turns.1.prompt.id', 'nara-1')
             ->assertJsonPath('data.state.turns.1.segments.0.text', '郵便局')->assertJsonPath('data.state.turns.1.kind', 'answer')
             ->assertJsonPath('data.state.turns.1.message', $message)->assertJsonMissingPath('data.state.turns.1.accepted')
+            ->assertJsonMissingPath('data.state.turns.0.correct')->assertJsonMissingPath('data.state.turns.0.nextStepKey')
+            ->assertJsonPath('data.state.turns.1.correct', true)->assertJsonPath('data.state.turns.1.nextStepKey', 'check:1')
             ->assertJsonCount(2, 'data.state.turns')->json('data');
         $this->postJson($url.'/turn', $input)->assertOk()->assertJsonPath('data', $result);
         $this->turn($session, 'next')->assertConflict();
@@ -158,6 +160,23 @@ class LearnMessageTest extends LearnFeatureTestCase
         Http::assertSentCount(1);
         Http::assertSent(fn ($request) => in_array('accepted', $request['text']['format']['schema']['required'], true)
             && $request['text']['format']['schema']['properties']['accepted']['type'] === 'boolean');
+    }
+
+    public function test_tutor_history_keeps_answer_feedback_without_the_display_fields(): void
+    {
+        $session = $this->turn($this->openLesson('quartet-1-nara'), 'next')->assertOk()->json('data');
+        $this->provider([...$this->feedback('answer', 'ゆうびんきょく'), 'accepted' => true]);
+        $session = $this->turn($session, 'message', 'ゆうびんきょく')->assertOk()
+            ->assertJsonPath('data.state.turns.0.correct', true)->json('data');
+        $this->provider($this->feedback('clarify'));
+        $this->turn($session, 'message', 'Can you explain that?')->assertOk()
+            ->assertJsonPath('data.state.turns.0.nextStepKey', 'check:1');
+
+        $request = Http::recorded()->sole()[0];
+        $context = json_decode($request['input'][1]['content'], true, flags: JSON_THROW_ON_ERROR);
+        $turn = $session['state']['turns'][0];
+        unset($turn['correct'], $turn['nextStepKey']);
+        $this->assertSame([$turn], $context['conversation']);
     }
 
     public function test_only_an_accepted_revision_advances_after_feedback_and_a_clarification(): void
@@ -170,7 +189,10 @@ class LearnMessageTest extends LearnFeatureTestCase
         $session = $this->turn($session, 'message', 'Could I use a noun?')->assertOk()->assertJsonPath('data.prompt.id', 'nara-1')->json('data');
         $this->provider([...$this->feedback('answer', 'ゆうびんきょく'), 'accepted' => true]);
         $this->turn($session, 'message', 'ゆうびんきょく')->assertOk()->assertJsonPath('data.prompt.id', 'work')
-            ->assertJsonPath('data.stepIndex', 2)->assertJsonCount(3, 'data.state.turns');
+            ->assertJsonPath('data.stepIndex', 2)->assertJsonCount(3, 'data.state.turns')
+            ->assertJsonMissingPath('data.state.turns.0.correct')->assertJsonMissingPath('data.state.turns.0.nextStepKey')
+            ->assertJsonMissingPath('data.state.turns.1.correct')->assertJsonMissingPath('data.state.turns.1.nextStepKey')
+            ->assertJsonPath('data.state.turns.2.correct', true)->assertJsonPath('data.state.turns.2.nextStepKey', 'check:1');
     }
 
     public function test_correction_overrides_contradictory_acceptance_and_keeps_the_question_open(): void
@@ -181,7 +203,8 @@ class LearnMessageTest extends LearnFeatureTestCase
             'explanationReading' => 'Remove だ.', 'replacementReading' => 'ゆうびんきょく',
         ]]]);
         $this->turn($session, 'message', 'ゆうびんきょくだ')->assertOk()->assertJsonPath('data.prompt.id', 'nara-1')
-            ->assertJsonPath('data.state.turns.0.segments.0.kind', 'correction');
+            ->assertJsonPath('data.state.turns.0.segments.0.kind', 'correction')
+            ->assertJsonMissingPath('data.state.turns.0.correct')->assertJsonMissingPath('data.state.turns.0.nextStepKey');
     }
 
     public function test_standalone_yeses_move_through_explanations_and_review_without_skipping_points(): void
@@ -216,6 +239,7 @@ class LearnMessageTest extends LearnFeatureTestCase
         $this->assertFalse($session['state']['answered']);
         $session = $this->turn($session, 'message', 'とおり')->assertOk()->assertJsonPath('data.state.phase', 'complete')
             ->assertJsonPath('data.state.completed', true)->assertJsonPath('data.state.turns.10.prompt.id', 'test')
+            ->assertJsonPath('data.state.turns.10.correct', true)->assertJsonPath('data.state.turns.10.nextStepKey', 'complete:0')
             ->assertJsonPath('data.nextStep', null)->json('data');
         $session = $this->turn($session, 'review')->assertOk()->assertJsonPath('data.prompt.id', 'connection')->json('data');
         $this->turn($session, 'message', 'はい')->assertOk()->assertJsonPath('data.prompt.id', 'matching');
@@ -227,8 +251,10 @@ class LearnMessageTest extends LearnFeatureTestCase
         $session = $this->turn($this->openLesson('quartet-1-nara'), 'workbook')->assertOk()->json('data');
         $this->provider([...$this->feedback('answer', 'ゆうびんきょく'), 'accepted' => true]);
         $session = $this->turn($session, 'answer', 'ゆうびんきょく')->assertOk()
+            ->assertJsonMissingPath('data.state.turns.0.correct')->assertJsonMissingPath('data.state.turns.0.nextStepKey')
             ->assertJsonPath('data.prompt.id', 'nara-1')->assertJsonPath('data.state.answered', true)->json('data');
         $this->turn($session, 'message', 'ゆうびんきょく')->assertOk()
+            ->assertJsonPath('data.state.turns.1.correct', true)->assertJsonPath('data.state.turns.1.nextStepKey', 'exercise:1')
             ->assertJsonPath('data.prompt.id', 'nara-2')->assertJsonPath('data.state.answered', false);
     }
 

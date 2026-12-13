@@ -29,7 +29,7 @@ class LearnNavigationTest extends LearnFeatureTestCase
     public function test_stage_navigation_remembers_each_place_and_never_completes_unfinished_work(): void
     {
         $session = $this->open();
-        $session = $this->turn($session, 'next')->assertOk()->json('data');
+        LearnSession::findOrFail($session['id'])->forceFill(['state' => [...$session['state'], 'index' => 1]])->save();
         $session = $this->turn($session, 'workbook')->assertOk()
             ->assertJsonPath('data.prompt.id', 'fuji')->assertJsonPath('data.state.answered', false)->json('data');
         $this->turn($session, 'reflect')->assertUnprocessable();

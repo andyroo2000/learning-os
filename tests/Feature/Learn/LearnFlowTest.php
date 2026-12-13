@@ -4,7 +4,6 @@ namespace Tests\Feature\Learn;
 
 use App\Domain\Learn\Models\LearnSession;
 use App\Domain\Learn\Services\GenerateLearnFeedback;
-use App\Domain\Learn\Support\LearnCatalog;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -49,7 +48,7 @@ class LearnFlowTest extends LearnFeatureTestCase
         $this->turn($session, 'restart')->assertNotFound();
     }
 
-    public function test_clarification_never_advances_and_workbook_requires_explicit_readiness(): void
+    public function test_clarification_never_advances_and_manual_readiness_remains_available(): void
     {
         $this->signIn();
         $this->tutor();
@@ -60,12 +59,10 @@ class LearnFlowTest extends LearnFeatureTestCase
         $session = $this->turn($session, 'answer', "  Something I heard.\n")->assertOk()->json('data');
         $this->assertSame("  Something I heard.\n", $session['state']['turns'][1]['text']);
         $this->assertSame(0, $session['state']['index']);
-        $session = $this->turn($session, 'next')->assertOk()->json('data');
-        $count = count(app(LearnCatalog::class)->find('quartet-1-rashii')['checks']);
-        for ($index = 1; $index < $count - 1; $index++) {
-            $session = $this->turn($session, 'next')->assertOk()->json('data');
-        }
-        $session = $this->turn($session, 'next')->assertOk()->assertJsonPath('data.state.phase', 'ready')->json('data');
+        $session = $this->turn($session, 'next')->assertOk()
+            ->assertJsonPath('data.state.phase', 'exercise')->assertJsonPath('data.state.answered', false)->json('data');
+        $session = $this->turn($session, 'ready')->assertOk()->assertJsonPath('data.state.phase', 'ready')
+            ->assertJsonMissingPath('data.stepIndex')->assertJsonMissingPath('data.nextStep.stepIndex')->json('data');
         $this->assertNull($session['prompt']);
         $this->turn($session, 'answer', 'Guess')->assertUnprocessable();
         $this->turn($session, 'next')->assertOk()->assertJsonPath('data.state.phase', 'exercise')->assertJsonPath('data.state.index', 0);
@@ -81,7 +78,8 @@ class LearnFlowTest extends LearnFeatureTestCase
         $first = $this->postJson($url, $input)->assertOk()->json('data');
         $this->postJson($url, $input)->assertOk()->assertJsonPath('data.version', 2)->assertJsonCount(1, 'data.state.turns');
         $this->turn($session, 'next')->assertConflict();
-        $this->turn($first, 'next')->assertOk()->assertJsonPath('data.state.index', 1);
+        $this->turn($first, 'next')->assertOk()->assertJsonPath('data.stepIndex', 1)
+            ->assertJsonPath('data.state.phase', 'exercise')->assertJsonPath('data.state.index', 0);
     }
 
     public function test_tutor_failure_preserves_progress_and_releases_the_session_for_retry(): void

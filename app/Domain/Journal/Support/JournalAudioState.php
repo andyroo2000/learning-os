@@ -23,9 +23,15 @@ final class JournalAudioState
         if ($cached !== null) {
             return ['voiceId' => $cached, 'hasAudio' => true];
         }
-        $preferred = DB::table('journal_audio_preferences')->where('user_id', $entry->user_id)->value('voice_id');
 
-        return ['voiceId' => isset($voices[$preferred]) ? $preferred : self::DEFAULT_VOICE, 'hasAudio' => false];
+        return ['voiceId' => self::preferredVoiceId($entry->user_id), 'hasAudio' => false];
+    }
+
+    public static function preferredVoiceId(int $userId): string
+    {
+        $preferred = DB::table('journal_audio_preferences')->where('user_id', $userId)->value('voice_id');
+
+        return isset(config('journal_voices')[$preferred]) ? $preferred : self::DEFAULT_VOICE;
     }
 
     private static function savedVoice(JournalEntry $entry, string $text, array $voices): ?string

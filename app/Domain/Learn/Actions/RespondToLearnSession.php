@@ -59,6 +59,10 @@ final class RespondToLearnSession
             abort(503, 'The tutor could not respond. Your answer has not been submitted; please try again.');
         }
 
-        return LearnProgress::reply($state, $input, [...$feedback, 'prompt' => $this->catalog->prompt($lesson, $state)]);
+        // Save the exchange against its original prompt and advance in the same versioned write.
+        $replied = LearnProgress::reply($state, $input, [...$feedback, 'prompt' => $this->catalog->prompt($lesson, $state)]);
+        $turn = $replied['turns'][array_key_last($replied['turns'])];
+
+        return $turn['kind'] === 'acknowledge' ? LearnProgress::advance($replied, $lesson) : $replied;
     }
 }

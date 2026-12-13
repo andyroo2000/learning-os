@@ -82,6 +82,16 @@ final class PracticeCompletion
             return;
         }
         $state = $this->state($session->state, $current, $output);
+        $revision = $current->stage === 'feedback' && $session->state['phase'] === 'feedback';
+        if ($revision && $output['correct']) {
+            // Keep the annotations and mark the revision as accepted for Next point navigation.
+            $last = array_key_last($state['turns']);
+            $state['turns'][$last]['kind'] = 'correct';
+            $state['turns'][$last]['reinforcement'] = $output['message'];
+            PracticeLookahead::advance($session, $state);
+
+            return;
+        }
         if ($current->stage === 'topics') {
             PracticeStarter::warm($session, $state);
         } else {

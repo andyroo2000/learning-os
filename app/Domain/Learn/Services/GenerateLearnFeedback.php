@@ -15,6 +15,10 @@ class GenerateLearnFeedback
 {
     public function handle(array $lesson, array $state, array $input, string $tutor): array
     {
+        if ($this->confirmsCheck($state, $input)) {
+            return ['kind' => 'acknowledge', 'message' => 'Let’s continue.', 'segments' => []];
+        }
+
         $payload = $this->payload($lesson, $state, $input, $tutor);
         $text = $this->request($payload);
         try {
@@ -28,6 +32,13 @@ class GenerateLearnFeedback
 
             return $this->decode($this->request($payload), $input);
         }
+    }
+
+    private function confirmsCheck(array $state, array $input): bool
+    {
+        // Questions and mixed replies still need intent classification.
+        return $state['phase'] === 'check' && $input['action'] === 'message'
+            && preg_match('/\A\s*(?:はい|yes)[。.!！]?\s*\z/iu', $input['text']);
     }
 
     private function decode(string $text, array $input): array

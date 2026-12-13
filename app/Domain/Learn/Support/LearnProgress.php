@@ -48,6 +48,9 @@ final class LearnProgress
             return LearnNavigation::go($state, 'exercise', $lesson);
         }
         abort_unless($state['phase'] === 'check' || $state['answered'], 422, 'Answer the current question before moving on.');
+        if (LearnPracticeSequence::active($state, $lesson)) {
+            return LearnPracticeSequence::advance($state, $lesson);
+        }
         $count = count($state['phase'] === 'check' ? $lesson['checks'] : $lesson['exercises']);
         if ($count > $state['index'] + 1) {
             return [...$state, 'index' => $state['index'] + 1, 'answered' => false];
@@ -70,7 +73,7 @@ final class LearnProgress
         }
         $next = self::advance($state, $lesson);
 
-        return ['phase' => $next['phase'], 'index' => $next['index'], 'answered' => $next['answered'],
+        return [...LearnPracticeSequence::progress($next, $lesson), 'phase' => $next['phase'], 'index' => $next['index'], 'answered' => $next['answered'],
             'reviewing' => $next['reviewing'] ?? false, 'completed' => $next['completed'],
             'prompt' => app(LearnCatalog::class)->prompt($lesson, $next)];
     }

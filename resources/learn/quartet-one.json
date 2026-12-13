@@ -188,6 +188,15 @@
         "source": "Textbook p. 9 · §2.3 example 6"
       }
     ],
+    "practiceAfter": {
+      "library": ["nara-1"],
+      "work": ["nara-7"],
+      "busy": ["nara-2"],
+      "hospital": ["nara-3"],
+      "professor": ["nara-4"],
+      "pen": ["nara-5"],
+      "afternoon": ["nara-6"]
+    },
     "exercises": [
       {
         "id": "nara-1",
@@ -307,6 +316,13 @@
         "source": "Textbook p. 10 · §3 example 4"
       }
     ],
+    "practiceAfter": {
+      "connection": ["cooking"],
+      "matching": ["party"],
+      "manner": ["teacher"],
+      "heard": ["fuji"],
+      "noun-plan": ["plan", "test"]
+    },
     "exercises": [
       {
         "id": "fuji",
@@ -472,6 +488,14 @@
         "source": "Textbook p. 11 · §4.2 example 6 (a–b)"
       }
     ],
+    "practiceAfter": {
+      "meaning": ["rumor"],
+      "contrast": ["clothes"],
+      "negative": ["autumn"],
+      "named-source": ["george"],
+      "implied": ["morita"],
+      "typical-person": ["historical"]
+    },
     "exercises": [
       {
         "id": "rumor",
@@ -650,6 +674,14 @@
         "source": "Textbook p. 12 · §5.2 example 6"
       }
     ],
+    "practiceAfter": {
+      "japan": ["purpose-2"],
+      "records": ["purpose-1"],
+      "intentional": ["purpose-3"],
+      "app": ["purpose-noun-3"],
+      "school": ["purpose-noun-2"],
+      "library": ["purpose-noun-1"]
+    },
     "exercises": [
       {
         "id": "purpose-1",
@@ -865,6 +897,12 @@
         "source": "Textbook p. 14 · §7 negative-form note"
       }
     ],
+    "practiceAfter": {
+      "eri": ["change-3"],
+      "newspaper": ["change-1", "change-2"],
+      "calligraphy": ["change-6"],
+      "speech": ["change-4", "change-5"]
+    },
     "exercises": [
       {
         "id": "change-1",
@@ -991,6 +1029,14 @@
         "source": "Textbook p. 14 · §8 grammar note"
       }
     ],
+    "practiceAfter": {
+      "headphones": ["effort-4"],
+      "late": ["effort-5"],
+      "umbrella": ["effort-3"],
+      "language": ["effort-1"],
+      "exercise": ["effort-2"],
+      "club": ["effort-6"]
+    },
     "exercises": [
       {
         "id": "effort-1",
@@ -1091,6 +1137,12 @@
         "source": "Textbook p. 15 · §9 example 3"
       }
     ],
+    "practiceAfter": {
+      "news": ["source-2"],
+      "weather": ["source-5"],
+      "george": ["source-3"],
+      "sara": ["source-1", "source-4"]
+    },
     "exercises": [
       {
         "id": "source-1",

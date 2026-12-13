@@ -86,25 +86,141 @@ class LearnChapterTest extends LearnFeatureTestCase
         }
     }
 
+    public function test_guided_practice_preserves_the_workbook_bookmark_and_skips_answered_tasks_when_backtracking(): void
+    {
+        $this->signIn();
+        $this->withoutMiddleware(ThrottleRequests::class);
+        $this->mock(GenerateLearnFeedback::class)->shouldReceive('handle')->twice()
+            ->andReturn(['message' => 'Feedback.', 'segments' => []]);
+
+        $session = $this->open('quartet-1-toori');
+        $session = $this->turn($session, 'workbook')->assertOk()->assertJsonPath('data.prompt.id', 'fuji')->json('data');
+        $session = $this->turn($session, 'answer', 'First attempt')->assertOk()->json('data');
+        $session = $this->advance($session);
+        $this->assertSame('plan', $session['prompt']['id']);
+        $session = $this->turn($session, 'understand')->assertOk()->assertJsonPath('data.stepIndex', 0)->json('data');
+        $session = $this->advance($session);
+        $this->assertSame('cooking', $session['prompt']['id']);
+        $session = $this->turn($session, 'workbook')->assertOk()->assertJsonMissingPath('data.stepIndex')
+            ->assertJsonPath('data.prompt.id', 'plan')->json('data');
+        $session = $this->turn($session, 'understand')->assertOk()->json('data');
+        $session = $this->advance($session);
+        $session = $this->turn($session, 'understand')->assertOk()
+            ->assertJsonPath('data.prompt.id', 'connection')->assertJsonPath('data.nextStep.prompt.id', 'cooking')->json('data');
+        $session = $this->practice($this->advance($session), 1);
+        $this->assertSame('matching', $session['prompt']['id']);
+        $session = $this->turn($session, 'previous')->assertOk()->assertJsonPath('data.stepIndex', 0)->json('data');
+        $session = $this->advance($session);
+        $this->assertSame(2, $session['stepIndex']);
+        $this->assertSame('matching', $session['prompt']['id']);
+        $this->assertSame(['exercise:0', 'exercise:4'], array_column($session['state']['turns'], 'stepKey'));
+    }
+
+    public function test_workbook_shortcut_after_guided_practice_still_requires_every_unanswered_exercise(): void
+    {
+        $this->signIn();
+        $this->withoutMiddleware(ThrottleRequests::class);
+        $this->mock(GenerateLearnFeedback::class)->shouldReceive('handle')->times(6)
+            ->andReturn(['message' => 'Feedback.', 'segments' => []]);
+        $session = $this->practice($this->advance($this->open('quartet-1-toori')), 1);
+        $session = $this->turn($session, 'workbook')->assertOk()->json('data');
+        foreach (['fuji', 'plan', 'teacher', 'party', 'cooking', 'test'] as $id) {
+            $this->assertArrayNotHasKey('stepIndex', $session);
+            $this->assertSame($id, $session['prompt']['id']);
+            $this->assertSame($id === 'cooking', $session['state']['answered']);
+            if (! $session['state']['answered']) {
+                $this->turn($session, 'next')->assertUnprocessable();
+                $session = $this->turn($session, 'answer', 'An attempt.')->assertOk()->json('data');
+            }
+            $session = $this->advance($session);
+        }
+        $this->assertSame('complete', $session['state']['phase']);
+        $this->assertSame(['exercise:4', 'exercise:0', 'exercise:1', 'exercise:2', 'exercise:3', 'exercise:5'],
+            array_column($session['state']['turns'], 'stepKey'));
+    }
+
+    public function test_resuming_the_last_explanation_catches_up_on_only_unanswered_practice_before_finishing(): void
+    {
+        $this->signIn();
+        $this->withoutMiddleware(ThrottleRequests::class);
+        $this->mock(GenerateLearnFeedback::class)->shouldReceive('handle')->times(5)
+            ->andReturn(['message' => 'Feedback.', 'segments' => []]);
+        $session = $this->open('quartet-1-toori');
+        $saved = [
+            ['id' => 'first', 'kind' => 'answer', 'stepKey' => 'exercise:0'],
+            ['id' => 'revised', 'kind' => 'answer', 'stepKey' => 'exercise:0'],
+            ['id' => 'question', 'kind' => 'clarify', 'stepKey' => 'exercise:2'],
+        ];
+        LearnSession::findOrFail($session['id'])->forceFill(['state' => [
+            'phase' => 'check', 'index' => 4, 'answered' => false, 'turns' => $saved,
+        ]])->save();
+        $session = $this->open('quartet-1-toori');
+        $this->assertSame('noun-plan', $session['prompt']['id']);
+        $this->assertSame(5, $session['stepIndex']);
+        $session = $this->advance($session);
+        foreach (['plan', 'test', 'cooking', 'party', 'teacher'] as $index => $id) {
+            $this->assertSame($id, $session['prompt']['id']);
+            $session = $this->practice($session, 6 + $index);
+        }
+        $this->assertSame('complete', $session['state']['phase']);
+        $this->assertSame(10, $session['stepIndex']);
+        $this->assertSame($saved, array_slice($session['state']['turns'], 0, count($saved)));
+    }
+
     private function completeLesson(array $lesson): void
     {
         $session = $this->open($lesson['id']);
-        foreach ($lesson['checks'] as $step) {
+        $exercises = array_column($lesson['exercises'], null, 'id');
+        $practice = $lesson['practiceAfter'] ?? [];
+        $this->assertEqualsCanonicalizing(array_keys($exercises), array_merge(...array_values($practice)));
+        if ($exercises) {
+            $this->assertNotEmpty($practice[$lesson['checks'][0]['id']]);
+        }
+        $position = 0;
+        foreach ($lesson['checks'] as $index => $step) {
             $this->assertSame($step['id'], $session['prompt']['id']);
             $this->assertSame('Does that make sense so far?', $step['prompt']);
-            $session = $this->turn($session, 'next')->assertOk()->json('data');
-        }
-        if ($lesson['exercises']) {
-            $this->assertSame('ready', $session['state']['phase']);
-            $session = $this->turn($session, 'next')->assertOk()->json('data');
-        }
-        foreach ($lesson['exercises'] as $exercise) {
-            $this->assertSame($exercise, $session['prompt']);
-            $this->turn($session, 'next')->assertUnprocessable();
-            $session = $this->turn($session, 'answer', 'An attempted completion.')->assertOk()->json('data');
-            $session = $this->turn($session, 'next')->assertOk()->json('data');
+            $this->assertSame($index, $session['state']['index']);
+            $this->assertSame($exercises ? $position : null, $session['stepIndex'] ?? null);
+            $session = $this->advance($session);
+            $position++;
+            foreach ($practice[$step['id']] ?? [] as $id) {
+                $this->assertSame($exercises[$id], $session['prompt']);
+                $this->assertSame(array_search($id, array_keys($exercises), true), $session['state']['index']);
+                $session = $this->practice($session, $position++);
+            }
         }
         $this->assertSame('complete', $session['state']['phase']);
-        $this->assertCount(count($lesson['exercises']), $session['state']['turns']);
+        $this->assertTrue($session['state']['completed']);
+        $this->assertNull($session['nextStep']);
+        $this->assertSame($exercises ? $position - 1 : null, $session['stepIndex'] ?? null);
+        $this->assertCount(count($exercises), $session['state']['turns']);
+    }
+
+    private function practice(array $session, int $position): array
+    {
+        $this->assertSame('exercise', $session['state']['phase']);
+        $this->assertFalse($session['state']['answered']);
+        $this->assertNull($session['nextStep']);
+        $this->assertSame($position, $session['stepIndex']);
+        $this->turn($session, 'next')->assertUnprocessable();
+        $answered = $this->turn($session, 'answer', 'An attempted completion.')->assertOk()
+            ->assertJsonPath('data.state.answered', true)->assertJsonPath('data.stepIndex', $position)->json('data');
+        $turns = $answered['state']['turns'];
+        $this->assertSame('exercise:'.$session['state']['index'], $turns[array_key_last($turns)]['stepKey']);
+
+        return $this->advance($answered);
+    }
+
+    private function advance(array $session): array
+    {
+        $preview = $session['nextStep'];
+        $next = $this->turn($session, 'next')->assertOk()->json('data');
+        $this->assertSame($preview['phase'], $next['state']['phase']);
+        $this->assertSame($preview['index'], $next['state']['index']);
+        $this->assertSame($preview['prompt'], $next['prompt']);
+        $this->assertSame($preview['stepIndex'] ?? null, $next['stepIndex'] ?? null);
+
+        return $next;
     }
 }

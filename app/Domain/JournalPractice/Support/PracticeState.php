@@ -28,14 +28,16 @@ final class PracticeState
             'topics' => $state['topicsReady'] ? ['select'] : [],
             'explanation' => ['ready', 'message', 'finish'],
             'exercise' => ['answer', 'message', 'finish'],
-            'feedback' => ['another', 'next', 'message', 'finish'],
+            'feedback' => ['answer', 'another', 'next', 'message', 'finish'],
             'complete' => ['restart'],
         };
         if ($state['phase'] === 'exercise' && in_array('correct', array_column($state['turns'], 'kind'), true)) {
             $allowed[] = 'next';
         }
         abort_unless(in_array($action, $allowed, true), 409, 'This practice step changed. Reload it to continue.');
-        abort_if(self::isFull($state, $action === 'another' ? 1 : 0) && in_array($action, ['answer', 'message', 'another'], true), 422, 'This session is full. Finish for now and practice again.');
+        // A revision needs space for both the attempt and the tutor's response.
+        $reserve = $action === 'another' || ($action === 'answer' && $state['phase'] === 'feedback');
+        abort_if(self::isFull($state, $reserve ? 1 : 0) && in_array($action, ['answer', 'message', 'another'], true), 422, 'This session is full. Finish for now and practice again.');
     }
 
     public static function local(array $state, array $input): array
@@ -82,9 +84,22 @@ final class PracticeState
         return match ($action) {
             'select' => 'lesson',
             'next' => $state['phase'] === 'complete' ? null : 'lesson',
-            'answer' => (end($state['turns'])['kind'] ?? null) === 'question' ? 'answer_check' : 'feedback',
+            'answer' => self::answerStage($state),
             'message' => 'message',
             default => null,
         };
+    }
+
+    private static function answerStage(array $state): string
+    {
+        $turns = $state['turns'];
+        if ((end($turns)['kind'] ?? null) === 'question') {
+            return 'answer_check';
+        }
+
+        // A direct revision uses the same exercise. After a clarification the tutor needs the conversation.
+        $previous = $turns[count($turns) - 2]['kind'] ?? null;
+
+        return $state['phase'] === 'feedback' && $previous === 'answer' ? 'answer_check' : 'feedback';
     }
 }

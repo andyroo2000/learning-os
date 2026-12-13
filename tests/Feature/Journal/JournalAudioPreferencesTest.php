@@ -69,6 +69,34 @@ class JournalAudioPreferencesTest extends TestCase
         Http::assertSentCount(2);
     }
 
+    public function test_tutor_preferences_include_only_the_owners_current_narrator_portrait(): void
+    {
+        $owner = $this->signIn();
+        [$entry, $analysis] = $this->entry($owner);
+        $this->generate($entry, $analysis, self::YUA)->assertOk();
+        $url = '/api/journal/tutor';
+        $response = $this->getJson($url)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('data.narratorAvatarUrl', '/api/journal/avatars/female-02-v2');
+        $this->assertStringNotContainsString('fishaudio:', $response->getContent());
+        $this->putJson($url, ['feedbackLevel' => 'gentle'])->assertOk()
+            ->assertJsonPath('data.narratorAvatarUrl', '/api/journal/avatars/female-02-v2');
+        $this->putJson($url, ['tutorId' => 'ren'])->assertOk()
+            ->assertJsonPath('data.narratorAvatarUrl', '/api/journal/avatars/female-02-v2');
+        $this->assertDatabaseHas('journal_audio_preferences', ['user_id' => $owner->id, 'voice_id' => self::YUA]);
+
+        $other = $this->signIn();
+        $this->getJson($url)->assertOk()->assertJsonPath('data.narratorAvatarUrl', '/api/journal/avatars/male-02-v2');
+        $this->assertDatabaseMissing('journal_audio_preferences', ['user_id' => $other->id]);
+    }
+
+    public function test_retired_voice_uses_the_default_portrait_without_overwriting_the_preference(): void
+    {
+        $saved = ['user_id' => $this->signIn()->id, 'voice_id' => 'retired'];
+        DB::table('journal_audio_preferences')->insert($saved);
+        $this->getJson('/api/journal/tutor')->assertOk()->assertJsonPath('data.narratorAvatarUrl', '/api/journal/avatars/male-02-v2');
+        $this->assertDatabaseHas('journal_audio_preferences', $saved);
+    }
+
     public function test_legacy_cached_audio_is_selected_without_changing_the_default_or_generating(): void
     {
         $user = $this->signIn();

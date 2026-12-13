@@ -2,6 +2,7 @@
 
 namespace App\Domain\Journal\Services;
 
+use App\Domain\Journal\Enums\JournalFeedbackLevel;
 use App\Domain\Journal\Support\JournalCombinedResult;
 use App\Domain\Journal\Support\JournalCompactSchema;
 use App\Domain\Journal\Support\JournalGenerationPrompt;
@@ -26,13 +27,16 @@ class CheckJournalMeaning
             'answers.*.answer' => ['required', 'string', 'max:2000', 'not_regex:/\x00/'],
         ])->validate();
         try {
-            return JournalCombinedResult::validated($body, $this->decode($this->request([...$input, ...($context === [] ? [] : ['context' => $context])])));
+            $payload = [...$input, ...($context === [] ? [] : ['context' => $context])];
+            $level = JournalFeedbackLevel::resolve($context['feedbackLevel'] ?? null);
+
+            return JournalCombinedResult::validated($body, $this->decode($this->request($payload, $level)), $level);
         } catch (ValidationException|JsonException $exception) {
             throw new RuntimeException('The meaning check returned an invalid response. Please try again.', previous: $exception);
         }
     }
 
-    private function request(array $input): Response
+    private function request(array $input, JournalFeedbackLevel $level): Response
     {
         $key = trim((string) config('services.openai.api_key'));
         if ($key === '') {
@@ -41,7 +45,7 @@ class CheckJournalMeaning
         try {
             return ProviderUsage::request('openai', (string) config('journal.model'), [], fn () => Http::baseUrl((string) config('services.openai.base_url'))->withToken($key)
                 ->acceptJson()->asJson()->connectTimeout(5)->timeout(75)
-                ->post('/responses', $this->payload($input)));
+                ->post('/responses', $this->payload($input, $level)));
         } catch (ConnectionException $exception) {
             throw new RuntimeException('The meaning check is temporarily unavailable. Please try again.', previous: $exception);
         }
@@ -64,21 +68,21 @@ class CheckJournalMeaning
         return $decoded;
     }
 
-    private function payload(array $input): array
+    private function payload(array $input, JournalFeedbackLevel $level): array
     {
         return [
             'model' => config('journal.model'),
             'reasoning' => ['effort' => config('journal.reasoning_effort')],
             'store' => false,
-            'prompt_cache_key' => JournalGenerationPrompt::cacheKey('combined'),
+            'prompt_cache_key' => JournalGenerationPrompt::cacheKey('combined', $level),
             'max_output_tokens' => 16000,
             'input' => [
-                ['role' => 'system', 'content' => JournalGenerationPrompt::combined()],
+                ['role' => 'system', 'content' => JournalGenerationPrompt::combined($level)],
                 ['role' => 'user', 'content' => json_encode($input, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)],
             ],
             'text' => ['format' => [
                 'type' => 'json_schema', 'name' => 'journal_clarification', 'strict' => true,
-                'schema' => JournalCompactSchema::combined(),
+                'schema' => JournalCompactSchema::combined($level),
             ]],
         ];
     }

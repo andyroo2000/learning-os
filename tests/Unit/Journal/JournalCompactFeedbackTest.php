@@ -2,6 +2,7 @@
 
 namespace Tests\Unit\Journal;
 
+use App\Domain\Journal\Enums\JournalFeedbackLevel;
 use App\Domain\Journal\Services\CheckJournalMeaning;
 use App\Domain\Journal\Services\GenerateJournalFeedback;
 use App\Domain\Journal\Support\JournalCombinedResult;
@@ -58,7 +59,7 @@ final class JournalCompactFeedbackTest extends TestCase
         $this->expectException(RuntimeException::class);
         JournalCombinedResult::validated('映画を見ますた。', ['resolved' => false,
             'question' => ['prompt' => 'Who?', 'choices' => ['Me', 'Molly']], 'confirmedMeaning' => '',
-            'feedback' => CompactFeedbackFixture::result()]);
+            'feedback' => CompactFeedbackFixture::result()], JournalFeedbackLevel::Balanced);
     }
 
     public function test_provider_requests_keep_model_reasoning_and_complete_quality_instructions(): void

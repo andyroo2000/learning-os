@@ -22,7 +22,7 @@ final class JournalReplyContext
         $document = self::document($reply, $analysis, $parent);
         $rendered = JournalDocument::render($document);
 
-        return ['diary' => $rendered->text, 'reading' => $rendered->reading,
+        return [...JournalFeedbackContext::forEntry($analysis->entry), 'diary' => $rendered->text, 'reading' => $rendered->reading,
             'question' => $result['question'], 'document' => $document];
     }
 

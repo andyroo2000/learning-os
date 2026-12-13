@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Journal;
 
 use App\Domain\Journal\Actions\SaveJournalTutor;
+use App\Domain\Journal\Enums\JournalFeedbackLevel;
 use App\Domain\Journal\Enums\JournalTutor;
 use App\Domain\Journal\Support\JournalAvatars;
 use App\Http\Controllers\Controller;
@@ -15,10 +16,13 @@ class JournalTutorController extends Controller
 {
     public function show(Request $request): JsonResponse
     {
-        $selected = DB::table('journal_tutor_preferences')->where('user_id', AuthenticatedUser::id($request))->value('tutor_id');
+        $preferences = DB::table('journal_tutor_preferences')->where('user_id', AuthenticatedUser::id($request))->first(['tutor_id', 'feedback_level']);
 
-        return response()->json(['data' => ['selectedId' => $selected ?? JournalTutor::Hana->value,
-            'tutors' => array_map(fn (JournalTutor $tutor) => JournalAvatars::tutor($tutor->presentation()), JournalTutor::cases())]])
+        return response()->json(['data' => [
+            'selectedId' => $preferences->tutor_id ?? JournalTutor::Hana->value,
+            'feedbackLevel' => JournalFeedbackLevel::resolve($preferences->feedback_level ?? null)->value,
+            'tutors' => array_map(fn (JournalTutor $tutor) => JournalAvatars::tutor($tutor->presentation()), JournalTutor::cases()),
+        ]])
             ->header('Cache-Control', 'private, no-store');
     }
 

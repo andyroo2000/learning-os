@@ -2,6 +2,7 @@
 
 namespace App\Domain\Journal\Services;
 
+use App\Domain\Journal\Enums\JournalFeedbackLevel;
 use App\Domain\Journal\Support\JournalCompactFeedback;
 use App\Domain\Journal\Support\JournalCompactSchema;
 use App\Domain\Journal\Support\JournalGenerationPrompt;
@@ -21,13 +22,15 @@ class GenerateJournalFeedback
         try {
             Validator::make(['body' => $body], ['body' => ['required', 'string', 'max:20000', 'not_regex:/\x00/']])->validate();
 
-            return JournalCompactFeedback::validated($body, $this->decode($this->request($body, $context)));
+            $level = JournalFeedbackLevel::resolve($context['feedbackLevel'] ?? null);
+
+            return JournalCompactFeedback::validated($body, $this->decode($this->request($body, $context, $level)), $level);
         } catch (ValidationException $exception) {
             throw new RuntimeException('Journal feedback did not match the required format.', previous: $exception);
         }
     }
 
-    private function request(string $body, array $context): Response
+    private function request(string $body, array $context, JournalFeedbackLevel $level): Response
     {
         $key = trim((string) config('services.openai.api_key'));
         if ($key === '') {
@@ -36,7 +39,7 @@ class GenerateJournalFeedback
         try {
             return ProviderUsage::request('openai', (string) config('journal.model'), [], fn () => Http::baseUrl((string) config('services.openai.base_url'))->withToken($key)
                 ->acceptJson()->asJson()->connectTimeout(5)->timeout(75)
-                ->post('/responses', $this->payload($body, $context)));
+                ->post('/responses', $this->payload($body, $context, $level)));
         } catch (ConnectionException $exception) {
             throw new RuntimeException('Journal feedback is temporarily unavailable.', previous: $exception);
         }
@@ -70,21 +73,21 @@ class GenerateJournalFeedback
         return $output;
     }
 
-    private function payload(string $body, array $context): array
+    private function payload(string $body, array $context, JournalFeedbackLevel $level): array
     {
         return [
             'model' => config('journal.model'),
             'reasoning' => ['effort' => config('journal.reasoning_effort')],
             'store' => false,
-            'prompt_cache_key' => JournalGenerationPrompt::cacheKey('feedback'),
+            'prompt_cache_key' => JournalGenerationPrompt::cacheKey('feedback', $level),
             'max_output_tokens' => 16000,
             'input' => [
-                ['role' => 'system', 'content' => JournalGenerationPrompt::feedback()],
+                ['role' => 'system', 'content' => JournalGenerationPrompt::feedback($level)],
                 ['role' => 'user', 'content' => json_encode(['body' => $body, ...($context === [] ? [] : ['context' => $context])], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)],
             ],
             'text' => ['format' => [
                 'type' => 'json_schema', 'name' => 'journal_feedback', 'strict' => true,
-                'schema' => JournalCompactSchema::definition(),
+                'schema' => JournalCompactSchema::definition($level),
             ]],
         ];
     }

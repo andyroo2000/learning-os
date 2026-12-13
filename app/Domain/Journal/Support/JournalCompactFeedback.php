@@ -2,13 +2,18 @@
 
 namespace App\Domain\Journal\Support;
 
+use App\Domain\Journal\Enums\JournalFeedbackLevel;
 use App\Support\Japanese\BracketFurigana;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 final class JournalCompactFeedback
 {
-    public static function validated(string $body, array $output): array
+    public static function validated(string $body, array $output, JournalFeedbackLevel $level = JournalFeedbackLevel::Balanced): array
     {
+        if ($level === JournalFeedbackLevel::Gentle) {
+            Validator::make($output, ['segments.*.kind' => ['required', Rule::in($level->segmentKinds())]])->validate();
+        }
         if (array_key_exists('correctedText', $output)) {
             return JournalFeedback::validated($body, $output); // Existing stored/provider fixtures stay readable.
         }

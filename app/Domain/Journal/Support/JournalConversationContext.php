@@ -15,7 +15,7 @@ final class JournalConversationContext
     public static function forEntry(JournalEntry $entry): array
     {
         if ($entry->root_entry_id === null) {
-            return [];
+            return JournalFeedbackContext::forEntry($entry);
         }
         $entry->load('answeredQuestion.analysis');
         $question = $entry->answeredQuestion;
@@ -25,6 +25,7 @@ final class JournalConversationContext
             ->with('answeredQuestion.analysis')->firstOrFail();
 
         return [
+            ...JournalFeedbackContext::forEntry($entry),
             'mode' => 'conversation',
             'diary' => $first->answeredQuestion?->analysis?->source_body,
             'previousAnswer' => $question?->analysis?->source_body,

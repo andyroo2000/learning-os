@@ -7,40 +7,20 @@ use App\Domain\Study\Enums\LearningConceptKind;
 use App\Domain\Study\Enums\LearningConceptReviewStatus;
 use App\Domain\Study\Enums\StudyMasteryLevel;
 use App\Domain\Study\MasteryStabilitySql;
+use App\Domain\Study\VocabularyCoverageSql;
 use App\Domain\Vocabulary\Enums\VocabVariantStatus;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 final class GetJlptMasteryAction
 {
     /**
-     * @return array<'N5'|'N4'|'N3'|'N2'|'N1', array<'vocabulary'|'grammar', array{mastery_percent: int, known: int, known_from_cards: int, known_from_wanikani: int, known_from_both: int, matched: int, covered: int, total: int}>>
+     * @return array<'N5'|'N4'|'N3'|'N2'|'N1', array<'vocabulary'|'grammar', array{mastery_percent: int, known: int, known_from_cards: int, known_from_wanikani: int, known_from_both: int, matched: int, tested?: int, context_only?: int, covered: int, total: int}>>
      */
     public function handle(int $userId, ?string $courseId = null, ?string $deckId = null): array
     {
-        $stability = MasteryStabilitySql::expression();
-        $bestCard = DB::table('card_learning_concepts as links')
-            ->join('cards', 'cards.id', '=', 'links.card_id')
-            ->join('decks', 'decks.id', '=', 'cards.deck_id')
-            ->where('decks.user_id', $userId)
-            ->whereNull('cards.deleted_at')
-            ->whereNull('decks.deleted_at')
-            ->where(function ($query): void {
-                $query
-                    ->whereNull('cards.variant_status')
-                    ->orWhere('cards.variant_status', VocabVariantStatus::Available->value);
-            })
-            ->when($courseId !== null, fn ($query) => $query->where('decks.course_id', $courseId))
-            ->when($deckId !== null, fn ($query) => $query->where('cards.deck_id', $deckId))
-            ->groupBy('links.concept_id')
-            ->select('links.concept_id')
-            ->selectRaw(<<<SQL
-                MAX(CASE
-                    WHEN cards.study_status = ? AND {$stability} >= ? THEN 1
-                    ELSE 0
-                END) AS known_weight
-                SQL, [CardStudyStatus::Review->value, StudyMasteryLevel::GURU_STABILITY_DAYS]);
-
+        $bestCard = $this->bestCardPerConcept($userId, $courseId, $deckId);
         $includeWaniKani = $courseId === null && $deckId === null;
         $wanikaniKnown = DB::table('user_wanikani_assignments as assignments')
             ->join(
@@ -80,6 +60,7 @@ final class GetJlptMasteryAction
             ->groupBy('concepts.jlpt_level', 'concepts.kind')
             ->select('concepts.jlpt_level', 'concepts.kind')
             ->selectRaw('COUNT(concepts.id) AS total')
+            ->selectRaw('COALESCE(SUM(best_card.tested), 0) AS tested')
             ->selectRaw('COALESCE(SUM(CASE WHEN best_card.concept_id IS NULL THEN 0 ELSE 1 END), 0) AS covered')
             ->selectRaw("COALESCE(SUM(CASE WHEN best_card.known_weight = 1 OR {$wanikaniKnownPredicate} THEN 1 ELSE 0 END), 0) AS known_count")
             ->selectRaw('COALESCE(SUM(CASE WHEN best_card.known_weight = 1 THEN 1 ELSE 0 END), 0) AS known_from_cards')
@@ -91,13 +72,44 @@ final class GetJlptMasteryAction
         return $this->levelMetrics($rows);
     }
 
-    /** @return array<'N5'|'N4'|'N3'|'N2'|'N1', array<'vocabulary'|'grammar', array{mastery_percent: int, known: int, known_from_cards: int, known_from_wanikani: int, known_from_both: int, matched: int, covered: int, total: int}>> */
+    private function bestCardPerConcept(int $userId, ?string $courseId, ?string $deckId): Builder
+    {
+        $stability = MasteryStabilitySql::expression();
+        $cardLinks = DB::table('card_learning_concepts as links')
+            ->join('learning_concepts as linked', 'linked.id', '=', 'links.concept_id')
+            ->join('cards', 'cards.id', '=', 'links.card_id')
+            ->join('decks', 'decks.id', '=', 'cards.deck_id')
+            ->where('decks.user_id', $userId)
+            ->whereNull('cards.deleted_at')
+            ->whereNull('decks.deleted_at')
+            ->where(function ($query): void {
+                $query
+                    ->whereNull('cards.variant_status')
+                    ->orWhere('cards.variant_status', VocabVariantStatus::Available->value);
+            })
+            ->when($courseId !== null, fn ($query) => $query->where('decks.course_id', $courseId))
+            ->when($deckId !== null, fn ($query) => $query->where('cards.deck_id', $deckId))
+            ->select('links.concept_id')
+            ->selectRaw(VocabularyCoverageSql::weight().' AS target_weight')
+            ->selectRaw("CASE WHEN cards.study_status = ? AND {$stability} >= ? THEN 1 ELSE 0 END AS guru",
+                [CardStudyStatus::Review->value, StudyMasteryLevel::GURU_STABILITY_DAYS]);
+
+        // A new target and a separate Guru sentence must never combine into mastery.
+        return DB::query()->fromSub($cardLinks, 'card_links')
+            ->whereNotNull('target_weight')
+            ->groupBy('concept_id')
+            ->select('concept_id')
+            ->selectRaw('MAX(target_weight) AS tested')
+            ->selectRaw('MAX(target_weight * guru) AS known_weight');
+    }
+
+    /** @return array<'N5'|'N4'|'N3'|'N2'|'N1', array<'vocabulary'|'grammar', array{mastery_percent: int, known: int, known_from_cards: int, known_from_wanikani: int, known_from_both: int, matched: int, tested?: int, context_only?: int, covered: int, total: int}>> */
     private function levelMetrics(Collection $rows): array
     {
         $result = [];
         foreach ([5, 4, 3, 2, 1] as $level) {
             $result['N'.$level] = [
-                'vocabulary' => $this->metric($rows->get($level.'-'.LearningConceptKind::Vocabulary->value)),
+                'vocabulary' => $this->metric($rows->get($level.'-'.LearningConceptKind::Vocabulary->value), vocabulary: true),
                 'grammar' => $this->metric($rows->get($level.'-'.LearningConceptKind::Grammar->value)),
             ];
         }
@@ -106,13 +118,15 @@ final class GetJlptMasteryAction
     }
 
     /**
-     * @return array{mastery_percent: int, known: int, known_from_cards: int, known_from_wanikani: int, known_from_both: int, matched: int, covered: int, total: int}
+     * @return array{mastery_percent: int, known: int, known_from_cards: int, known_from_wanikani: int, known_from_both: int, matched: int, tested?: int, context_only?: int, covered: int, total: int}
      */
-    private function metric(?object $row): array
+    private function metric(?object $row, bool $vocabulary = false): array
     {
         $total = (int) ($row?->total ?? 0);
         $known = (int) ($row?->known_count ?? 0);
         $matched = (int) ($row?->covered ?? 0);
+
+        $tested = (int) ($row?->tested ?? 0);
 
         return [
             'mastery_percent' => $total === 0 ? 0 : (int) round(($known / $total) * 100),
@@ -124,6 +138,7 @@ final class GetJlptMasteryAction
             // Retain the original key for older clients while they migrate to matched.
             'covered' => $matched,
             'total' => $total,
+            ...($vocabulary ? ['tested' => $tested, 'context_only' => $matched - $tested] : []),
         ];
     }
 }

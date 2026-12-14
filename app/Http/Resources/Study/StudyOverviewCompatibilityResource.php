@@ -119,6 +119,10 @@ class StudyOverviewCompatibilityResource extends JsonResource
                     'covered' => $metric['covered'],
                     'total' => $metric['total'],
                 ];
+                if ($kind === 'vocabulary' && isset($metric['tested'], $metric['context_only'])) {
+                    $result[$kind]['tested'] = $metric['tested'];
+                    $result[$kind]['contextOnly'] = $metric['context_only'];
+                }
             }
         }
 

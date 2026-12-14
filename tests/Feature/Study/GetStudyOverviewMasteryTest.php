@@ -90,14 +90,14 @@ class GetStudyOverviewMasteryTest extends TestCase
         $n4 = app(GetStudyOverviewAction::class)->handle(userId: $user->id)['jlpt_mastery']['N4'];
         $deckN4 = app(GetStudyOverviewAction::class)->handle(userId: $user->id, filters: new StudyCardFilters(deckId: $deck->id))['jlpt_mastery']['N4'];
 
-        $this->assertSame(['mastery_percent' => 0, 'known' => 3, 'known_from_cards' => 2, 'known_from_wanikani' => 2, 'known_from_both' => 1, 'matched' => 2, 'covered' => 2, 'total' => 684], $n5['vocabulary']);
+        $this->assertSame(['mastery_percent' => 0, 'known' => 3, 'known_from_cards' => 2, 'known_from_wanikani' => 2, 'known_from_both' => 1, 'matched' => 2, 'covered' => 2, 'total' => 684, 'tested' => 2, 'context_only' => 0], $n5['vocabulary']);
         $this->assertSame(['mastery_percent' => 1, 'known' => 1, 'known_from_cards' => 1, 'known_from_wanikani' => 0, 'known_from_both' => 0, 'matched' => 1, 'covered' => 1, 'total' => 77], $n5['grammar']);
-        $this->assertSame(['mastery_percent' => 0, 'known' => 1, 'known_from_cards' => 1, 'known_from_wanikani' => 0, 'known_from_both' => 0, 'matched' => 1, 'covered' => 1, 'total' => 684], $deckN5['vocabulary']);
+        $this->assertSame(['mastery_percent' => 0, 'known' => 1, 'known_from_cards' => 1, 'known_from_wanikani' => 0, 'known_from_both' => 0, 'matched' => 1, 'covered' => 1, 'total' => 684, 'tested' => 1, 'context_only' => 0], $deckN5['vocabulary']);
         $this->assertSame(['mastery_percent' => 1, 'known' => 1, 'known_from_cards' => 1, 'known_from_wanikani' => 0, 'known_from_both' => 0, 'matched' => 1, 'covered' => 1, 'total' => 77], $deckN5['grammar']);
         $this->assertArrayNotHasKey('overall', $n5);
-        $this->assertSame(['mastery_percent' => 0, 'known' => 1, 'known_from_cards' => 0, 'known_from_wanikani' => 1, 'known_from_both' => 0, 'matched' => 0, 'covered' => 0, 'total' => 640], $n4['vocabulary']);
+        $this->assertSame(['mastery_percent' => 0, 'known' => 1, 'known_from_cards' => 0, 'known_from_wanikani' => 1, 'known_from_both' => 0, 'matched' => 0, 'covered' => 0, 'total' => 640, 'tested' => 0, 'context_only' => 0], $n4['vocabulary']);
         $this->assertSame(['mastery_percent' => 0, 'known' => 0, 'known_from_cards' => 0, 'known_from_wanikani' => 0, 'known_from_both' => 0, 'matched' => 0, 'covered' => 0, 'total' => 89], $n4['grammar']);
-        $this->assertSame(['mastery_percent' => 0, 'known' => 0, 'known_from_cards' => 0, 'known_from_wanikani' => 0, 'known_from_both' => 0, 'matched' => 0, 'covered' => 0, 'total' => 640], $deckN4['vocabulary']);
+        $this->assertSame(['mastery_percent' => 0, 'known' => 0, 'known_from_cards' => 0, 'known_from_wanikani' => 0, 'known_from_both' => 0, 'matched' => 0, 'covered' => 0, 'total' => 640, 'tested' => 0, 'context_only' => 0], $deckN4['vocabulary']);
         $this->assertSame(['mastery_percent' => 0, 'known' => 0, 'known_from_cards' => 0, 'known_from_wanikani' => 0, 'known_from_both' => 0, 'matched' => 0, 'covered' => 0, 'total' => 89], $deckN4['grammar']);
         $this->assertArrayNotHasKey('overall', $n4);
 

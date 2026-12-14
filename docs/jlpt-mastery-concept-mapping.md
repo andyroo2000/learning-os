@@ -22,8 +22,14 @@ The mastery estimate is intentionally approximate and covers N5 through N1. Voca
   N4 is a level-specific bucket rather than a cumulative N5+N4 denominator.
   Checksums and row counts are enforced by the data migrations.
 - Attribution and the data licenses are preserved beside the catalog.
-- Vocabulary uses exact normalized expression or reading matches. Keys shared by
-  homographs or homophones are considered ambiguous and do not match by themselves.
+- Vocabulary links record `evidence.role`. A cloze tests the blank. Recognition
+  and production cards can test a whole headword. These matches are `tested`.
+  The matcher checks aligned furigana and conservative dictionary forms.
+  Ambiguities without enough evidence stay unresolved.
+- Words found only as sentence tokens are `context`. The matcher ignores
+  notes, hints and audio overrides and rejects tokens that split a compound
+  reading. Manual links survive refreshes and default to direct credit unless
+  the reviewer specified context.
 - Grammar uses surface fragments of at least two Japanese characters. This is
   deliberately conservative and will undercount patterns that are expressed only
   by a one-character particle or by a conjugation absent from the catalog pattern.
@@ -49,25 +55,33 @@ The mastery estimate is intentionally approximate and covers N5 through N1. Voca
 
 ## Mastery calculation
 
-Each concept is known when an active linked card is in Review with FSRS stability
-of at least seven days (Guru+), or its vocabulary has ever been passed on
-WaniKani. The percentage is the known count divided by the level/type catalog
+A vocabulary concept counts as known when a card that directly tests it reaches
+Guru+ (Review with at least seven days of FSRS stability and no apprentice hold)
+or the learner has passed it on WaniKani. A Guru sentence alone cannot supply
+mastery for a new cloze. Grammar keeps its existing Guru+ rule. The percentage is the known count divided by the level/type catalog
 denominator. Multiple cards and overlapping WaniKani matches count once per
 concept. `matched` (and legacy `covered`) counts concepts linked to an active
 card, independently of whether that card is known. Deck/course scopes exclude
 user-wide WaniKani knowledge.
 
-The compatibility API shape is:
+For vocabulary, `tested` counts distinct concepts directly tested at least once.
+`context_only` counts the remaining matches. The compatibility API exposes
+`contextOnly`. Older links use their recorded fields and exact answers until
+the next backfill. This estimate can miss inflected targets. After deploying
+the matcher, use the backfill procedure below to recompute automatic links
+with the new tokenizer rules.
+
+The compatibility API includes these fields.
 
 ```json
 {
   "jlptMastery": {
     "N5": {
-      "vocabulary": {"masteryPercent": 34, "covered": 280, "total": 684},
+      "vocabulary": {"masteryPercent": 34, "matched": 280, "tested": 240, "contextOnly": 40, "covered": 280, "total": 684},
       "grammar": {"masteryPercent": 21, "covered": 29, "total": 77}
     },
     "N4": {
-      "vocabulary": {"masteryPercent": 18, "covered": 120, "total": 640},
+      "vocabulary": {"masteryPercent": 18, "matched": 120, "tested": 102, "contextOnly": 18, "covered": 120, "total": 640},
       "grammar": {"masteryPercent": 9, "covered": 12, "total": 89}
     }
   }

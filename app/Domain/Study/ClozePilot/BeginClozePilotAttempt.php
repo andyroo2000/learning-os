@@ -66,7 +66,7 @@ final class BeginClozePilotAttempt
         $attempt->card_id = $card->id;
         $attempt->context_id = $context?->id;
         $attempt->context_revision = $context?->revision;
-        $attempt->card_snapshot = ClozeAttemptPresentation::snapshot($card, $context);
+        $attempt->card_snapshot = ClozeAttemptPresentation::snapshot($target, $card, $context);
         $attempt->state_fingerprint = ClozePilotAttempt::fingerprint($card);
         $attempt->status = 'started';
         $attempt->initial_learning = $lesson;

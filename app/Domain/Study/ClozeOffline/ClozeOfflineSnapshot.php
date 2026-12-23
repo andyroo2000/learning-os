@@ -10,6 +10,7 @@ use App\Domain\Study\ClozePilot\ClozePilotContext;
 use App\Domain\Study\ClozePilot\ClozePilotEligibility;
 use App\Domain\Study\ClozePilot\ClozePilotTarget;
 use App\Domain\Study\ClozePilot\ClozePilotView;
+use App\Domain\Study\ClozePilot\ClozeVoiceSelection;
 use App\Http\Resources\Study\StudyCardSummaryResource;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +22,7 @@ final class ClozeOfflineSnapshot
         $cards = ClozePilotCards::forTarget($target, true);
         $availability = ClozePilotAvailabilitySnapshot::load([$target->id]);
         $contexts = ClozePilotContext::query()->where('target_id', $target->id)->whereNull('disabled_at')->orderBy('id')->get();
+        $answers = ClozeVoiceSelection::answers($target, $contexts);
 
         return ['version' => 1, 'target' => ClozePilotView::target($target, $availability, $cards),
             'productionCardId' => $target->production_card_id,
@@ -34,7 +36,7 @@ final class ClozeOfflineSnapshot
             ])->values()->all(),
             'contexts' => $contexts->map(fn (ClozePilotContext $context): array => [
                 'id' => $context->id, 'revision' => $context->revision, 'evidenceVersion' => $context->evidence_version,
-                'bundle' => $context->bundle,
+                'bundle' => [...$context->bundle, 'answer' => $answers[$context->id]],
             ])->all(),
             'exposures' => self::latestExposures($target),
         ];

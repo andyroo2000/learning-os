@@ -37,6 +37,7 @@ class ImportConvoLabRehearsalData extends Command
         'cloze_offline_leases',
         'cloze_exposure_events',
         'cloze_conversion_plans',
+        'cloze_voice_variants',
         'cloze_context_generations',
         'cloze_context_revisions',
         'cloze_pilot_attempts',

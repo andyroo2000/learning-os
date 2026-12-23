@@ -15,3 +15,11 @@ Generation requests have a dedicated per-user 30/minute limiter, separate from r
 Requests expire three hours after creation, allowing a replacement even if the original queue dispatch and client identity were lost. A worker checks expiry and the editor version under the owner lock before spending on the provider, and checks again at completion. Only the generated fields belonging to that generation kind are merged into the draft.
 
 Shared spend-limit and provider 429 responses release the job for the retry delay without consuming its exception budget. Missing production cards are detected before generation. A transient database failure after successful TTS can require a new provider call on retry; the old unattached recording is cleaned up, and exception/deadline limits bound those retries.
+
+## Background voice variants
+
+Each learner has ten shared media requests per minute. Background voice preparation stops at eight so the last two remain available to the editor. The per-learner lock covers only the budget check and increment. A busy lock delays the job by a second. An exhausted budget delays it for the rest of the minute.
+
+The variant worker records a small receipt in the shared cache before writing the MP3. It lasts two days to cover the one-day retry window. It contains an input fingerprint, owner, media ID, size and checksum. A retry verifies the stored bytes and reuses the same media ID even when the budget is exhausted. Changed inputs and terminal failures trigger cleanup of the job's own unreferenced recording. The final attachment still checks the current card, source and speaker under the owner lock.
+
+A crash before the provider response reaches storage, or loss of the shared cache, can still require another provider call. Clearing the cache during active jobs can also leave unattached files. A checksum mismatch blocks attachment.

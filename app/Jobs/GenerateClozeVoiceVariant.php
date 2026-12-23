@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Domain\Study\ClozePilot\ClozeVoiceRecording;
 use App\Domain\Study\ClozePilot\ProcessClozeVoiceVariant;
 use App\Domain\Study\Exceptions\StudyPreviewMediaGenerationException;
 use App\Support\Identifiers\CanonicalUlid;
@@ -11,6 +12,8 @@ use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
+use Illuminate\Support\Facades\Cache;
+use Throwable;
 
 final class GenerateClozeVoiceVariant implements ShouldBeUnique, ShouldQueue
 {
@@ -47,8 +50,21 @@ final class GenerateClozeVoiceVariant implements ShouldBeUnique, ShouldQueue
 
     public function middleware(): array
     {
-        // A retry or re-dispatch after the unique lock expires still checks for a completed recording.
-        return [(new WithoutOverlapping('cloze-voice:'.$this->variantId))->releaseAfter(10)->expireAfter(240)];
+        return [$this->overlapGuard()];
+    }
+
+    private function overlapGuard(): WithoutOverlapping
+    {
+        return (new WithoutOverlapping('cloze-voice:'.$this->variantId))->releaseAfter(10)->expireAfter(240);
+    }
+
+    public function failed(?Throwable $exception): void
+    {
+        // Failure callbacks run outside middleware. A replacement worker may already be recovering the file.
+        $guard = $this->overlapGuard();
+        Cache::lock($guard->getLockKey($this), $guard->expiresAfter)->get(
+            fn () => app(ClozeVoiceRecording::class)->abandon($this->variantId),
+        );
     }
 
     public function backoff(): array

@@ -46,6 +46,24 @@ class PrepareClozeVoicesTest extends TestCase
         $this->assertNull($pinned['audio_text']);
     }
 
+    public function test_saving_variable_speech_after_reveal_keeps_the_original_review_gradable(): void
+    {
+        Bus::fake();
+        ['target' => $target] = $this->pilot();
+        $attempt = $this->beginPilot($target->id);
+        $this->actOnPilot($target->id, $attempt['id'], 'reveal')->assertOk();
+        $url = '/api/study/cloze-pilot/'.$target->id.'/contexts/'.$attempt['contextId'];
+        $this->generate($url, 0);
+        $this->publish($url, 1);
+        $this->assertDatabaseCount('card_review_events', 0);
+        $resumed = $this->beginPilot($target->id);
+        $this->assertSame($attempt['id'], $resumed['id']);
+        $this->assertSame($attempt['card'], $resumed['card']);
+        $this->actOnPilot($target->id, $attempt['id'], 'good')->assertOk()
+            ->assertJsonPath('attempt.status', 'graded')->assertJsonPath('attempt.practice', false);
+        $this->assertDatabaseHas('card_review_events', ['id' => $attempt['id']]);
+    }
+
     public function test_selecting_a_specific_voice_does_not_request_alternates_even_with_forged_input(): void
     {
         [$context, $url] = $this->example();

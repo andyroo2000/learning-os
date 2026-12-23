@@ -7,6 +7,7 @@ use App\Domain\Study\ClozePilot\ClozeContextView;
 use App\Domain\Study\ClozePilot\ClozePilotAccess;
 use App\Domain\Study\ClozePilot\ClozePilotContext;
 use App\Domain\Study\ClozePilot\ClozePilotTarget;
+use App\Domain\Study\ClozePilot\ClozeVoiceVariant;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Study\ClozeContextRequest;
 use App\Http\Support\AuthenticatedUser;
@@ -19,9 +20,14 @@ class ClozeContextController extends Controller
     {
         return app(ClozePilotAccess::class)->locked(AuthenticatedUser::id($request), $targetId, function (ClozePilotTarget $target): JsonResponse {
             $contexts = ClozePilotContext::query()->where('target_id', $target->id)->orderBy('id')->get();
+            $rotating = ClozeVoiceVariant::query()->whereIn('context_id', $contexts->modelKeys())
+                ->distinct()->get(['context_id', 'base_audio_id'])->groupBy('context_id');
+            $views = $contexts->map(fn (ClozePilotContext $context): array => ClozeContextView::context(
+                $context, $rotating->get($context->id)?->contains('base_audio_id', ClozeVoiceVariant::baseAudioId($context)) ?? false,
+            ));
 
             return response()->json(['target' => ['id' => $target->id, 'label' => $target->label, 'sense' => $target->sense],
-                'contexts' => $contexts->map(ClozeContextView::context(...))->all()]);
+                'contexts' => $views->all()]);
         });
     }
 

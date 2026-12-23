@@ -51,7 +51,7 @@ final class RequestClozeContextGeneration
 
     private function input(ClozePilotContext $context): array
     {
-        $input = ClozeContextContent::draft($context->draft ?? ClozeContextContent::published($context) ?? []);
+        $input = ClozeContextContent::draft(ClozeVoiceVariant::editable($context) ?? []);
         Validator::make($input, ['sentence' => ['required', 'string', 'max:500']])->validate();
         $sentence = $input['sentence'];
         if (strip_tags($sentence) !== $sentence || str_contains($sentence, '{{')) {
@@ -63,6 +63,6 @@ final class RequestClozeContextGeneration
             throw ValidationException::withMessages(['voice_id' => 'Choose a supported sentence voice.']);
         }
 
-        return [...$input, 'voice_id' => $normalized];
+        return [...$input, 'voice_id' => $normalized, 'random_voice' => ! isset($input['voice_id'])];
     }
 }

@@ -22,12 +22,17 @@ final class ClozeContextBundle
                 'restoredText' => $content['sentence'], 'restoredTextReading' => $content['reading'],
                 'meaning' => $content['translation'], 'sentenceEn' => $content['translation'],
                 'acceptedAnswers' => $content['accepted_answers'] ?? [],
-                'answerAudio' => [
-                    'id' => $audio->id, 'filename' => $audio->original_filename ?? basename($audio->path),
-                    'url' => '/api/media-assets/'.$audio->id.'/content', 'mediaKind' => 'audio',
-                    'source' => $content['audio_source'] ?? (str_starts_with($audio->path, 'study/generated/') ? 'generated' : 'imported'),
-                ],
+                'answerAudio' => self::audioReference($audio, $content['audio_source'] ?? null),
             ],
+        ];
+    }
+
+    public static function audioReference(MediaAsset $audio, ?string $source = null): array
+    {
+        return [
+            'id' => $audio->id, 'filename' => $audio->original_filename ?? basename($audio->path),
+            'url' => '/api/media-assets/'.$audio->id.'/content', 'mediaKind' => 'audio',
+            'source' => $source ?? (str_starts_with($audio->path, 'study/generated/') ? 'generated' : 'imported'),
         ];
     }
 }

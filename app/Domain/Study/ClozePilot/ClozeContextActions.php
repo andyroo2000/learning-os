@@ -61,6 +61,7 @@ final class ClozeContextActions
         $context->editor_version++;
         $context->saveOrFail();
         ClozePilotRotation::join($target, $context);
+        app(PrepareClozeVoices::class)->resume($context);
 
         return $context;
     }

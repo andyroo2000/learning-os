@@ -14,9 +14,14 @@ final class ClozeContextEditor
     {
         $draft = ClozeContextContent::draft($input);
         $previous = $context->draft ?? ClozeContextContent::published($context);
-        if ($previous !== null && ClozeContextContent::speechSignature($previous) !== ClozeContextContent::speechSignature($draft)) {
+        $editable = ClozeVoiceVariant::editable($context);
+        if ($editable !== null && ClozeContextContent::speechSignature($editable) !== ClozeContextContent::speechSignature($draft)) {
             $draft['audio_asset_id'] = null;
             $draft['audio_text'] = null;
+        } elseif (self::keepsRandomRecording($previous, $editable, $draft)) {
+            $draft['voice_id'] = $previous['voice_id'];
+            $draft['audio_source'] = $previous['audio_source'];
+            $draft['random_voice'] = true;
         }
         $draft = [...$draft, ...array_intersect_key($previous ?? [], array_flip(['source_card_id', 'source_revision']))];
         $context->draft = $draft;
@@ -26,8 +31,18 @@ final class ClozeContextEditor
         return $context;
     }
 
+    private static function keepsRandomRecording(?array $previous, ?array $editable, array $draft): bool
+    {
+        if (! isset($draft['audio_asset_id']) || $draft['audio_asset_id'] !== ($previous['audio_asset_id'] ?? null)) {
+            return false;
+        }
+
+        return ! isset($editable['voice_id']) && isset($previous['voice_id']);
+    }
+
     public function publish(ClozePilotTarget $target, ClozePilotContext $context): ClozePilotContext
     {
+        $rotate = $context->draft['random_voice'] ?? false;
         $content = [...ClozeContextContent::publish($context->draft ?? []),
             ...array_intersect_key($context->draft ?? [], array_flip(['source_card_id', 'source_revision']))];
         ClozeContextUniqueness::assertDistinct($context, $content);
@@ -46,6 +61,9 @@ final class ClozeContextEditor
         $this->archive($context);
         Card::query()->findOrFail($target->production_card_id)->mediaAssets()
             ->syncWithoutDetaching([strtolower($content['audio_asset_id'])]);
+        if ($rotate) {
+            app(PrepareClozeVoices::class)->schedule($context, retryMissing: $newlyEnabled);
+        }
         // A newly enabled context joins this cycle without resetting other contexts.
         if ($newlyEnabled) {
             ClozePilotRotation::join($target, $context);

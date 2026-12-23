@@ -97,6 +97,9 @@ final class ProcessClozeContextGeneration
         }
         $allowed = $generation->kind === 'speech' ? ['audio_asset_id', 'audio_text', 'audio_source', 'voice_id'] : ['reading', 'translation'];
         $fields = array_intersect_key($result->fields, array_flip($allowed));
+        if ($generation->kind === 'speech') {
+            $fields['random_voice'] = $generation->input['random_voice'] ?? false;
+        }
         $context->draft = [...($context->draft ?? ClozeContextContent::published($context) ?? []), ...$fields];
         $context->editor_version++;
         $context->saveOrFail();

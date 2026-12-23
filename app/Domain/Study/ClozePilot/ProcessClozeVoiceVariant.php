@@ -4,48 +4,36 @@ namespace App\Domain\Study\ClozePilot;
 
 use App\Domain\Flashcards\Models\Card;
 use App\Domain\Media\Models\MediaAsset;
-use App\Domain\Study\Exceptions\StudyPreviewMediaGenerationException;
-use App\Domain\Study\Services\StudyGeneratedSpeechMedia;
 use App\Domain\Study\Support\StudyCardGenerationDefaults;
-use App\Domain\Study\Support\StudyMediaGenerationRateLimiter;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Support\Facades\RateLimiter;
 
 final class ProcessClozeVoiceVariant
 {
-    // Leave room in the shared ten-per-minute allowance for interactive generation.
-    private const BACKGROUND_LIMIT = 8;
-
     public function __construct(
         private readonly ClozePilotAccess $access,
-        private readonly StudyGeneratedSpeechMedia $speech,
-        private readonly StudyMediaGenerationRateLimiter $limiter,
+        private readonly ClozeVoiceRecording $recording,
     ) {}
 
     public function handle(string $variantId): void
     {
         $input = $this->pending($variantId);
         if ($input === null) {
+            $this->recording->abandon($variantId);
+
             return;
-        }
-        $key = $this->limiter->keyFor($input['owner']);
-        if (RateLimiter::tooManyAttempts($key, self::BACKGROUND_LIMIT)) {
-            throw StudyPreviewMediaGenerationException::spendLimitExceeded(RateLimiter::availableIn($key));
         }
 
         // Never hold the learner's review lock across a speech provider or storage request.
-        $asset = $this->speech->generate($input['owner'], $input['text'], $input['voice'])->mediaAsset;
-        $attached = false;
+        $asset = $this->recording->prepare($variantId, $input);
         try {
             $attached = $this->access->locked($input['owner'], $input['target'],
                 fn (): bool => $this->attach($variantId, $input, $asset));
         } catch (ModelNotFoundException) {
             // The target was deleted while generation was in progress.
-        } finally {
-            if (! $attached) {
-                $this->speech->discardIfUnreferenced($asset);
-            }
+            $attached = false;
         }
+        // Leave the recording available on transient failures and worker restarts.
+        $this->recording->finish($variantId, $asset, $attached);
     }
 
     /** @return array{owner:int,target:string,card:string,context:string,base:string,voice:string,text:string}|null */

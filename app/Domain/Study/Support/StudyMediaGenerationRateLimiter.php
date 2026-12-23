@@ -3,6 +3,8 @@
 namespace App\Domain\Study\Support;
 
 use App\Domain\Study\Exceptions\StudyPreviewMediaGenerationException;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 
 class StudyMediaGenerationRateLimiter
@@ -11,12 +13,23 @@ class StudyMediaGenerationRateLimiter
 
     private const PER_MINUTE = 10;
 
-    public function consume(int $userId): void
+    private const BACKGROUND_LIMIT = self::PER_MINUTE - 2;
+
+    public function consume(int $userId, bool $background = false): void
     {
-        if (! RateLimiter::attempt($this->keyFor($userId), self::PER_MINUTE, fn (): bool => true, 60)) {
-            throw StudyPreviewMediaGenerationException::spendLimitExceeded(
-                RateLimiter::availableIn($this->keyFor($userId)),
-            );
+        $key = $this->keyFor($userId);
+        $limit = $background ? self::BACKGROUND_LIMIT : self::PER_MINUTE;
+
+        // Serialize just the check and reservation across interactive and queued callers.
+        try {
+            Cache::lock($key.':reservation', 10)->block(1, function () use ($key, $limit): void {
+                if (RateLimiter::tooManyAttempts($key, $limit)) {
+                    throw StudyPreviewMediaGenerationException::spendLimitExceeded(RateLimiter::availableIn($key));
+                }
+                RateLimiter::hit($key, 60);
+            });
+        } catch (LockTimeoutException) {
+            throw StudyPreviewMediaGenerationException::spendLimitExceeded(1);
         }
     }
 

@@ -6,17 +6,20 @@ use App\Domain\Media\Models\MediaAsset;
 use App\Domain\Study\ClozePilot\ClozeContextContent;
 use App\Domain\Study\ClozePilot\ClozePilotContext;
 use App\Domain\Study\ClozePilot\ClozePilotTarget;
+use App\Domain\Study\ClozePilot\ClozeVoiceRecording;
 use App\Domain\Study\ClozePilot\ClozeVoiceVariant;
 use App\Domain\Study\ClozePilot\ProcessClozeVoiceVariant;
 use App\Domain\Study\Exceptions\StudyPreviewMediaGenerationException;
 use App\Domain\Study\Services\FishAudioSpeechGenerator;
 use App\Domain\Study\Support\StudyCardGenerationDefaults;
 use App\Domain\Study\Support\StudyMediaGenerationRateLimiter;
+use App\Jobs\DiscardClozeVoiceRecording;
 use App\Jobs\GenerateClozeVoiceVariant;
 use App\Jobs\ProcessStudyCardDraft;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -74,6 +77,24 @@ class GenerateClozeVoiceVariantTest extends TestCase
         $this->assertNull($variant->fresh()->media_asset_id);
     }
 
+    public function test_receipt_conflict_does_not_overwrite_another_workers_recording(): void
+    {
+        [$variant] = $this->fixture();
+        $key = 'cloze-voice:recording:'.$variant->id;
+        $this->mock(FishAudioSpeechGenerator::class)->shouldReceive('generate')->once()
+            ->andReturnUsing(function () use ($key): string {
+                Cache::put($key, ['id' => 'competing recording'], 60);
+
+                return 'late speech';
+            });
+        $this->assertThrows(fn () => app(ProcessClozeVoiceVariant::class)->handle($variant->id),
+            StudyPreviewMediaGenerationException::class);
+
+        $this->assertSame(['id' => 'competing recording'], Cache::get($key));
+        $this->assertNull($variant->fresh()->media_asset_id);
+        $this->assertSame([], Storage::disk('media')->allFiles('study/generated'));
+    }
+
     public function test_retry_discards_obsolete_speech_after_the_source_becomes_imported(): void
     {
         [$variant, $context] = $this->fixture();
@@ -90,21 +111,44 @@ class GenerateClozeVoiceVariantTest extends TestCase
         Storage::disk('media')->assertMissing($asset->path);
     }
 
-    public function test_exhausted_job_cleans_up_only_after_a_competing_worker_finishes(): void
+    public function test_exhausted_job_retries_cleanup_after_a_crashed_workers_lock_expires(): void
     {
+        $this->freezeTime();
+        Queue::fake();
         [$variant] = $this->fixture();
         $this->mock(FishAudioSpeechGenerator::class)->shouldReceive('generate')->once()->andReturn('audio');
         $asset = $this->interruptAttachment($variant);
         $job = new GenerateClozeVoiceVariant($variant->id);
         $guard = $job->middleware()[0];
 
-        Cache::lock($guard->getLockKey($job), 240)->get(fn () => $job->failed(null));
+        $this->assertTrue(Cache::lock($guard->getLockKey($job), 240)->get());
+        $job->failed(null);
+        Queue::assertPushed(DiscardClozeVoiceRecording::class, 1);
+        $cleanup = Queue::pushed(DiscardClozeVoiceRecording::class)->sole()->withFakeQueueInteractions();
+        $this->assertSame($asset->id, $cleanup->mediaId);
+        $run = fn () => $cleanup->handle(app(ClozeVoiceRecording::class));
+        $cleanup->middleware()[0]->handle($cleanup, $run);
+        $cleanup->assertReleased(10);
         Storage::disk('media')->assertExists($asset->path);
-        $job->failed(null);
-        $job->failed(null);
+
+        $this->travel(241)->seconds();
+        $cleanup->middleware()[0]->handle($cleanup, $run);
 
         Storage::disk('media')->assertMissing($asset->path);
         $this->assertDatabaseMissing('media_assets', ['id' => $asset->id]);
+    }
+
+    public function test_delayed_cleanup_cannot_remove_the_replacement_workers_pending_audio(): void
+    {
+        [$variant] = $this->fixture();
+        $this->mock(FishAudioSpeechGenerator::class)->shouldReceive('generate')->once()->andReturn('replacement');
+        $asset = $this->interruptAttachment($variant);
+        $old = new DiscardClozeVoiceRecording($variant->id, strtolower((string) Str::ulid()));
+        $old->handle(app(ClozeVoiceRecording::class));
+        app(ProcessClozeVoiceVariant::class)->handle($variant->id);
+
+        Storage::disk('media')->assertExists($asset->path);
+        $this->assertSame($asset->id, $variant->fresh()->media_asset_id);
     }
 
     public function test_terminal_cleanup_preserves_an_already_attached_recording(): void

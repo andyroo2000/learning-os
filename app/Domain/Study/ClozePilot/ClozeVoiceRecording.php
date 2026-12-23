@@ -28,15 +28,14 @@ final class ClozeVoiceRecording
     {
         $key = $this->key($variantId);
         $receipt = Cache::get($key);
-        $fingerprint = hash('sha256', json_encode($input, JSON_THROW_ON_ERROR));
-        if ($receipt !== null && $receipt['input'] !== $fingerprint) {
+        if ($receipt !== null && $receipt['input'] !== $this->fingerprint($input)) {
             $this->discardObsolete($this->metadata($receipt));
             Cache::forget($key);
             $receipt = null;
         }
 
         $data = $receipt === null ? null : $this->recover($receipt, $key);
-        $data ??= $this->generate($input, $key, $fingerprint);
+        $data ??= $this->generate($input, $key);
 
         // CreateMediaAssetAction accepts an identical retry of the same owner, ID and metadata.
         return $this->create->handle($data)->mediaAsset;
@@ -50,14 +49,23 @@ final class ClozeVoiceRecording
         Cache::forget($this->key($variantId));
     }
 
-    public function abandon(string $variantId): void
+    public function pendingMediaId(string $variantId): ?string
+    {
+        return Cache::get($this->key($variantId))['id'] ?? null;
+    }
+
+    public function abandon(string $variantId, ?string $expectedId = null): void
     {
         $key = $this->key($variantId);
         $receipt = Cache::get($key);
-        if ($receipt !== null) {
-            $this->discardObsolete($this->metadata($receipt));
-            Cache::forget($key);
+        if ($receipt === null) {
+            return;
         }
+        if ($expectedId !== null && $receipt['id'] !== $expectedId) {
+            return;
+        }
+        $this->discardObsolete($this->metadata($receipt));
+        Cache::forget($key);
     }
 
     private function key(string $variantId): string
@@ -65,7 +73,12 @@ final class ClozeVoiceRecording
         return 'cloze-voice:recording:'.strtolower($variantId);
     }
 
-    private function generate(array $input, string $key, string $fingerprint): CreateMediaAssetData
+    private function fingerprint(array $input): string
+    {
+        return hash('sha256', json_encode($input, JSON_THROW_ON_ERROR));
+    }
+
+    private function synthesize(array $input): string
     {
         $this->limiter->consume($input['owner'], background: true);
         $bytes = $this->speech->generate($input['text'], $input['voice']);
@@ -74,10 +87,20 @@ final class ClozeVoiceRecording
             throw StudyPreviewMediaGenerationException::invalidProviderOutput('Fish Audio');
         }
 
+        return $bytes;
+    }
+
+    private function generate(array $input, string $key): CreateMediaAssetData
+    {
+        // The overlap guard excludes simultaneous writers. Refuse to pay if stale cleanup failed.
+        if (Cache::has($key)) {
+            throw StudyPreviewMediaGenerationException::storageFailed();
+        }
+        $bytes = $this->synthesize($input);
         // Store only the identity and integrity data before writing. Outlive the one-day retry window.
         $receipt = [
-            'input' => $fingerprint, 'owner' => $input['owner'], 'id' => strtolower((string) Str::ulid()),
-            'size' => $size, 'checksum' => hash('sha256', $bytes),
+            'input' => $this->fingerprint($input), 'owner' => $input['owner'], 'id' => strtolower((string) Str::ulid()),
+            'size' => strlen($bytes), 'checksum' => hash('sha256', $bytes),
         ];
         $data = $this->metadata($receipt);
         if (! Cache::add($key, $receipt, now()->addDays(2))) {
@@ -116,7 +139,12 @@ final class ClozeVoiceRecording
 
             return null;
         }
-        $bytes = $disk->get($data->path) ?? '';
+        $bytes = $disk->get($data->path);
+        if ($bytes === null) {
+            throw StudyPreviewMediaGenerationException::storageFailed(
+                new \RuntimeException('Cannot read stored audio for cloze variant media '.$data->id),
+            );
+        }
         if (strlen($bytes) !== $data->sizeBytes || hash('sha256', $bytes) !== $data->checksumSha256) {
             throw StudyPreviewMediaGenerationException::storageFailed();
         }

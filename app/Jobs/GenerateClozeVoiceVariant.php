@@ -12,7 +12,6 @@ use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
-use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 final class GenerateClozeVoiceVariant implements ShouldBeUnique, ShouldQueue
@@ -50,21 +49,23 @@ final class GenerateClozeVoiceVariant implements ShouldBeUnique, ShouldQueue
 
     public function middleware(): array
     {
-        return [$this->overlapGuard()];
+        return [self::overlapGuard($this->variantId)];
     }
 
-    private function overlapGuard(): WithoutOverlapping
+    public static function overlapGuard(string $variantId): WithoutOverlapping
     {
-        return (new WithoutOverlapping('cloze-voice:'.$this->variantId))->releaseAfter(10)->expireAfter(240);
+        // Keep the existing worker lock key while sharing it with deferred cleanup.
+        return (new WithoutOverlapping(self::class.':cloze-voice:'.$variantId))
+            ->shared()->releaseAfter(10)->expireAfter(240);
     }
 
     public function failed(?Throwable $exception): void
     {
-        // Failure callbacks run outside middleware. A replacement worker may already be recovering the file.
-        $guard = $this->overlapGuard();
-        Cache::lock($guard->getLockKey($this), $guard->expiresAfter)->get(
-            fn () => app(ClozeVoiceRecording::class)->abandon($this->variantId),
-        );
+        // On timeout the worker can still hold its lock. Let the queue retry cleanup independently.
+        $id = app(ClozeVoiceRecording::class)->pendingMediaId($this->variantId);
+        if ($id !== null) {
+            DiscardClozeVoiceRecording::dispatch($this->variantId, $id);
+        }
     }
 
     public function backoff(): array

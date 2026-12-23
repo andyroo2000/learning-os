@@ -76,6 +76,17 @@ class PrepareClozeVoicesTest extends TestCase
         $this->assertDatabaseCount('cloze_voice_variants', 0);
     }
 
+    public function test_a_recording_without_a_voice_does_not_opt_in_on_translation_edits(): void
+    {
+        [$context, $url] = $this->example();
+        $original = ClozeContextContent::published($context);
+        $this->save($url, 0, [...$original, 'translation' => 'Rescheduled.', 'random_voice' => true]);
+        $published = $this->publish($url, 1);
+        $this->assertSame($original['audio_asset_id'], $published['audio_asset_id']);
+        Bus::assertNotDispatched(GenerateClozeVoiceVariant::class);
+        $this->assertDatabaseCount('cloze_voice_variants', 0);
+    }
+
     public function test_a_random_draft_survives_a_translation_change_but_not_new_spoken_text(): void
     {
         [$context, $url] = $this->example();

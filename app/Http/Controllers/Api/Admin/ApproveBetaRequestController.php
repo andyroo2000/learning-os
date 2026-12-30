@@ -12,6 +12,7 @@ final class ApproveBetaRequestController
 {
     public function __invoke(ConvoLabAdminWriteRequest $request, string $betaRequestId, ApproveBetaRequestAction $approve, SendBetaInvitationAction $send): JsonResponse
     {
+        abort_if(config('journal.invitations_paused'), 503, 'Journal invitations are paused. Try again later.');
         $record = $approve->handle($betaRequestId, $request->actorConvoLabUserId());
         $sent = $send->handle($record);
 

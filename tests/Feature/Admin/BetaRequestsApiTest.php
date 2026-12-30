@@ -137,6 +137,21 @@ final class BetaRequestsApiTest extends TestCase
         Mail::assertSent(ConvoLabBetaInvitationMail::class, 2);
     }
 
+    public function test_invitation_pause_blocks_approval_and_direct_invitation_without_issuing_codes(): void
+    {
+        config(['journal.invitations_paused' => true]);
+        $request = $this->requestRecord();
+        $this->asConvoLabAdminBrowser();
+        $this->postJson($this->approveUrl($request))->assertServiceUnavailable();
+        $this->postJson(self::ENDPOINT, ['email' => 'second@example.com'])->assertServiceUnavailable();
+        $this->assertDatabaseCount('admin_invite_codes', 0);
+        $this->assertDatabaseCount('convolab_beta_requests', 1);
+        Mail::assertNothingSent();
+        config(['journal.invitations_paused' => false]);
+        $this->postJson($this->approveUrl($request))->assertOk();
+        Mail::assertSentCount(1);
+    }
+
     public function test_list_paginates_and_validates_filters(): void
     {
         for ($i = 0; $i < 26; $i++) {

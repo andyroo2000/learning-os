@@ -81,6 +81,11 @@ class JournalConversationEntryTest extends TestCase
         $delete->handle($parent->user_id, $parent->id, $parent->version);
         $this->assertSoftDeleted($parent);
         $this->assertSoftDeleted($child);
+        foreach ([$parent, $child] as $deleted) {
+            $this->assertDatabaseHas('journal_entries', ['id' => $deleted->id, 'body' => '', 'title' => null]);
+            $this->assertDatabaseMissing('journal_analyses', ['entry_id' => $deleted->id]);
+            $this->assertDatabaseMissing('journal_clarifications', ['entry_id' => $deleted->id]);
+        }
         Storage::disk('local')->assertMissing('journal/'.$child->id.'/audio.mp3');
     }
 

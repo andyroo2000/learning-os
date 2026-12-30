@@ -7,6 +7,7 @@ use App\Domain\JournalPractice\Actions\ProcessPractice;
 use App\Domain\JournalPractice\Models\PracticeOperation;
 use App\Domain\JournalPractice\Services\PracticeProvider;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 
 class PracticeRecoveryTest extends PracticeTestCase
 {
@@ -35,6 +36,25 @@ class PracticeRecoveryTest extends PracticeTestCase
         $this->postJson('/api/journal/practice/'.$session['id'].'/retry')->assertOk()->assertJsonPath('data.busy', true);
         $this->assertSame('queued', $operation->fresh()->status);
         $this->assertSame(2, $operation->fresh()->attempt);
+    }
+
+    public function test_deleting_the_conversation_erases_practice_and_late_work_is_harmless(): void
+    {
+        Queue::fake();
+        Storage::fake('local');
+        $session = $this->prepare($this->source())->assertOk()->json('data');
+        $operation = PracticeOperation::where('session_id', $session['id'])->sole();
+        $entry = $operation->session->entry;
+        $url = '/api/journal/entries/'.$entry->id;
+        $preview = $this->getJson($url.'/deletion-preview')->assertOk()->assertJsonPath('data.practiceCount', 1);
+        $this->deleteJson($url, [
+            'expectedVersion' => $entry->version,
+            'expectedConversationRevision' => $preview->json('data.revision'),
+        ])->assertNoContent();
+        app(ProcessPractice::class)->handle($operation->id, 'topics', 0, 1);
+        $this->assertModelMissing($operation);
+        $this->assertDatabaseMissing('journal_practice_sessions', ['id' => $session['id']]);
+        $this->assertDatabaseMissing('journal_analyses', ['entry_id' => $entry->id]);
     }
 
     public function test_entry_deleted_before_job_start_does_not_leave_running_work(): void

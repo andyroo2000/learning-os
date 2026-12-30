@@ -50,7 +50,9 @@ final class StartJournalAnalysis
             $analysis->source_version = $entry->version;
             $analysis->source_body = $entry->body;
         }
-        if ($analysis->status === JournalAnalysisStatus::Failed || $analysis->clarification_id !== $clarificationId) {
+        $retry = $analysis->stalled() || $analysis->status === JournalAnalysisStatus::Failed;
+        if ($retry || $analysis->clarification_id !== $clarificationId) {
+            $analysis->updated_at = now();
             $analysis->status = JournalAnalysisStatus::Queued;
             $analysis->result = null;
             $analysis->error_message = null;

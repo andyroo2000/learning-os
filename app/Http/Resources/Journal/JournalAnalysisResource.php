@@ -14,12 +14,14 @@ class JournalAnalysisResource extends JsonResource
     {
         $reply = JournalReply::where('analysis_id', $this->id)->find($this->current_reply_id);
 
+        $stalled = $this->resource->stalled();
+
         return [
             'id' => $this->id,
             'sourceVersion' => $this->source_version,
-            'status' => $this->status->value,
+            'status' => $stalled ? JournalAnalysisStatus::Failed->value : $this->status->value,
             'result' => $this->status === JournalAnalysisStatus::Ready ? array_diff_key($this->result ?? [], ['document' => true, 'previousDocument' => true, 'documentReadings' => true]) : null,
-            'error' => $this->status === JournalAnalysisStatus::Failed ? $this->error_message : null,
+            'error' => $stalled ? 'Feedback is taking longer than expected. Your writing is saved.' : ($this->status === JournalAnalysisStatus::Failed ? $this->error_message : null),
             'correctedDocument' => $this->status === JournalAnalysisStatus::Ready ? JournalDocumentState::payload($this->resource) : null,
             'replyRevision' => $this->reply_revision,
             'currentReply' => $reply === null ? null : new JournalReplyResource($reply),

@@ -35,6 +35,20 @@ class JournalAnalysis extends Model
         });
     }
 
+    // Leave the job uniqueness window intact before offering an explicit retry.
+    public const RETRY_AFTER_SECONDS = 180;
+
+    public function stalled(): bool
+    {
+        $since = match ($this->status) {
+            JournalAnalysisStatus::Queued => $this->updated_at,
+            JournalAnalysisStatus::Processing => $this->processing_started_at ?? $this->updated_at,
+            default => null,
+        };
+
+        return $since !== null && $since->lt(now()->subSeconds(self::RETRY_AFTER_SECONDS));
+    }
+
     protected function casts(): array
     {
         return [

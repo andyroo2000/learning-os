@@ -174,7 +174,7 @@ final class BetaRequestsApiTest extends TestCase
         $mail->assertSeeInHtml('Journal');
         $mail->assertSeeInHtml('WELCOME8');
         $mail->assertSeeInHtml('https://convo-lab.com/login?inviteCode=WELCOME8');
-        foreach (['Already used your code?', 'same Google account', 'iOS 26', 'Android 9', 'support@convolab.app'] as $help) {
+        foreach (['Already used your code?', 'same Google account', 'iOS 26', 'Android 9', 'support@convo-lab.com'] as $help) {
             $mail->assertSeeInHtml($help);
             $mail->assertSeeInText($help);
         }

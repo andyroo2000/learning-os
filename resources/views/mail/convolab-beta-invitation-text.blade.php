@@ -13,6 +13,6 @@ Already used your code? Sign in with your email and password. If you joined with
 
 Start on the web. Mobile builds require iOS 26 or later or Android 9 or later. If you need an install link, contact support.
 
-Report a problem at support@convolab.app. Include your device, app or browser version and what happened. Leave out your writing, password and invite code.
+Report a problem at support@convo-lab.com. Include your device, app or browser version and what happened. Leave out your writing, password and invite code.
 
 See you in Journal.

@@ -14,7 +14,7 @@
 <p style="font-family:Arial,sans-serif;font-size:14px;line-height:1.7;color:#66584d;">The link fills in the code for you. If you continue with Google, use this code when asked.</p>
 <p style="font-size:16px;line-height:1.6;">Already used your code? Sign in with your email and password. If you joined with Google, use the same Google account on the web. For mobile, use Forgot password on the web with your Google email to set a password. You only need the code once.</p>
 <p style="font-size:16px;line-height:1.6;">Start on the web. Mobile builds require iOS 26 or later or Android 9 or later. If you need an install link, contact support.</p>
-<p style="font-size:16px;line-height:1.6;">Report a problem at <a href="mailto:support@convolab.app">support@convolab.app</a>. Include your device, app or browser version and what happened. Leave out your writing, password and invite code.</p>
+<p style="font-size:16px;line-height:1.6;">Report a problem at <a href="mailto:support@convo-lab.com">support@convo-lab.com</a>. Include your device, app or browser version and what happened. Leave out your writing, password and invite code.</p>
 <p style="font-size:20px;margin:26px 0 0;">See you in Journal.</p>
 </td></tr>
 <tr><td style="padding:20px 36px;border-top:1px solid #e3ddc8;font-family:Arial,sans-serif;font-size:12px;line-height:1.6;color:#796b60;">If the button doesn't work, open this link:<br><a href="{{ $redeemUrl }}" style="color:#355b43;word-break:break-all;">{{ $redeemUrl }}</a></td></tr>

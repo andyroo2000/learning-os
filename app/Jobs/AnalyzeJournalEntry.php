@@ -19,7 +19,7 @@ class AnalyzeJournalEntry implements ShouldBeUnique, ShouldQueue
 
     public int $timeout = 85;
 
-    public int $uniqueFor = JournalAnalysis::RETRY_AFTER_SECONDS;
+    public int $uniqueFor = JournalAnalysis::JOB_UNIQUE_SECONDS;
 
     public readonly JournalAnalysisAttempt $attempt;
 

@@ -15,6 +15,11 @@ class JournalAnalysis extends Model
     /** @use HasFactory<JournalAnalysisFactory> */
     use HasFactory, HasUlids;
 
+    public const JOB_UNIQUE_SECONDS = 180;
+
+    // Dispatch takes the uniqueness lock after the transaction timestamps the row.
+    public const RETRY_AFTER_SECONDS = self::JOB_UNIQUE_SECONDS + 15;
+
     protected $guarded = ['*'];
 
     protected $dateFormat = 'Y-m-d H:i:s.u';
@@ -34,9 +39,6 @@ class JournalAnalysis extends Model
             }
         });
     }
-
-    // Leave the job uniqueness window intact before offering an explicit retry.
-    public const RETRY_AFTER_SECONDS = 180;
 
     public function stalled(): bool
     {

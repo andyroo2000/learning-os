@@ -18,6 +18,7 @@ final class JournalStalledFeedbackTest extends TestCase
 
     public function test_an_abandoned_reservation_can_be_retried_before_the_study_worker_lease_expires(): void
     {
+        $this->freezeTime();
         config(['queue.default' => 'database', 'queue.connections.database.retry_after' => 3660]);
         $queue = Queue::connection('database');
         $entry = JournalEntry::factory()->for($this->signIn())->create(['body' => '映画を見ますた。']);
@@ -26,9 +27,11 @@ final class JournalStalledFeedbackTest extends TestCase
         $id = $submit()->json('data.id');
         $abandoned = $queue->pop('default');
         $this->assertNotNull($abandoned);
-        $this->travel(179)->seconds();
+        $this->travel(180)->seconds();
         $this->getJson($url.'/analysis')->assertOk()->assertJsonPath('data.status', 'queued');
-        $this->travel(3)->seconds();
+        $this->travel(15)->seconds();
+        $this->getJson($url.'/analysis')->assertOk()->assertJsonPath('data.status', 'queued');
+        $this->travel(1)->seconds();
         $this->assertNull($queue->pop('default'));
         $this->getJson($url.'/analysis')->assertOk()->assertJsonPath('data.status', 'failed')
             ->assertJsonPath('data.result', null)->assertJsonPath('entry.body', $entry->body);
@@ -50,7 +53,7 @@ final class JournalStalledFeedbackTest extends TestCase
         $job = new AnalyzeJournalEntry($id);
         $analysis = JournalAnalysis::findOrFail($id);
         $analysis->forceFill(['status' => JournalAnalysisStatus::Processing, 'attempt_id' => $job->attempt->token, 'processing_started_at' => now()])->save();
-        $this->travel(181)->seconds();
+        $this->travel(196)->seconds();
         $this->getJson($url.'/analysis')->assertOk()->assertJsonPath('data.status', 'failed');
         $this->assertSame(JournalAnalysisStatus::Processing, $analysis->fresh()->status);
         $this->postJson($url.'/submit', ['expectedVersion' => 1])->assertAccepted()->assertJsonPath('data.id', $id);

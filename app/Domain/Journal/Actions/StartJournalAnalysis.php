@@ -52,6 +52,7 @@ final class StartJournalAnalysis
         }
         $retry = $analysis->stalled() || $analysis->status === JournalAnalysisStatus::Failed;
         if ($retry || $analysis->clarification_id !== $clarificationId) {
+            // Retrying a queued reservation may change no other column.
             $analysis->updated_at = now();
             $analysis->status = JournalAnalysisStatus::Queued;
             $analysis->result = null;

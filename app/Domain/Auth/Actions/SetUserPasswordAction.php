@@ -2,6 +2,7 @@
 
 namespace App\Domain\Auth\Actions;
 
+use App\Domain\Auth\Models\ConvoLabOAuthIdentity;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 
@@ -13,7 +14,8 @@ final class SetUserPasswordAction
         $attributes = ['password' => $passwordHash];
         $compatibilityHash = $user->getAttribute('convolab_password_hash');
 
-        if (is_string($compatibilityHash) && $compatibilityHash !== '') {
+        $hasWebPassword = is_string($compatibilityHash) && $compatibilityHash !== '';
+        if ($hasWebPassword || $this->hasClaimedGoogleAccount($user)) {
             $attributes['convolab_password_hash'] = $passwordHash;
         }
 
@@ -22,5 +24,14 @@ final class SetUserPasswordAction
         }
 
         $user->forceFill($attributes)->save();
+    }
+
+    private function hasClaimedGoogleAccount(User $user): bool
+    {
+        return $user->email_verified_at !== null
+            && $user->getAttribute('convolab_id') !== null
+            && ConvoLabOAuthIdentity::where('user_id', $user->getKey())
+                ->where('provider', ConvoLabOAuthIdentity::GOOGLE_PROVIDER)
+                ->whereNotNull('access_granted_at')->exists();
     }
 }

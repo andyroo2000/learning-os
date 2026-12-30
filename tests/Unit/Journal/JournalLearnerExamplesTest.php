@@ -4,8 +4,10 @@ namespace Tests\Unit\Journal;
 
 use App\Domain\Journal\Enums\JournalFeedbackLevel;
 use App\Domain\Journal\Services\GenerateJournalFeedback;
+use App\Domain\Journal\Support\JournalCompactFeedback;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -13,7 +15,7 @@ final class JournalLearnerExamplesTest extends TestCase
 {
     // Synthetic responses exercise the provider contract, not the model's judgment.
     #[DataProvider('examples')]
-    public function test_preserves_readings_meaning_and_register(JournalFeedbackLevel $level, string $body, string $reading, ?array $correction = null): void
+    public function test_round_trips_provider_readings_and_reconstructs_the_source(JournalFeedbackLevel $level, string $body, string $reading, ?array $correction = null): void
     {
         [$replacement, $why] = $correction ?? [null, null];
         config(['services.openai.api_key' => 'fixture']);
@@ -26,17 +28,31 @@ final class JournalLearnerExamplesTest extends TestCase
             'replacementReading' => $replacement,
             'explanationReading' => $why,
         ]];
+        if (str_contains($reading, "\n\n")) {
+            [$first, $second] = explode("\n\n", $reading, 2);
+            $output['segments'][] = $output['segments'][0];
+            $output['segments'][0]['reading'] = $first."\n\n";
+            $output['segments'][1]['reading'] = $second;
+        }
         Http::fake(['*' => Http::response(['status' => 'completed', 'output' => [[
             'type' => 'message', 'content' => [['type' => 'output_text', 'text' => json_encode($output, JSON_THROW_ON_ERROR)]],
         ]]])]);
         $result = app(GenerateJournalFeedback::class)->handle($body, ['feedbackLevel' => $level->value]);
-        $this->assertSame($body, $result['segments'][0]['text']);
+        $this->assertSame($body, implode('', array_column($result['segments'], 'text')));
         $this->assertSame($replacement ?? $reading, $result['correctedReading']);
         $this->assertSame($why, $result['segments'][0]['explanation']);
         Http::assertSent(fn (Request $request) => $request['store'] === false
             && str_contains($request['input'][0]['content'], $level->name.' feedback')
             && $request['text']['format']['schema']['properties']['segments']['items']['properties']['kind']['enum'] === $level->segmentKinds()
             && json_decode($request['input'][1]['content'], true)['body'] === $body);
+    }
+
+    public function test_gentle_rejects_an_optional_change_from_the_provider(): void
+    {
+        $output = CompactFeedbackFixture::result();
+        $output['segments'][0]['kind'] = 'optional';
+        $this->expectException(ValidationException::class);
+        JournalCompactFeedback::validated('映画を見ますた。', $output, JournalFeedbackLevel::Gentle);
     }
 
     public static function examples(): iterable

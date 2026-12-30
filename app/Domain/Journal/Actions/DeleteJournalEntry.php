@@ -3,6 +3,8 @@
 namespace App\Domain\Journal\Actions;
 
 use App\Domain\Journal\Exceptions\JournalVersionConflict;
+use App\Domain\Journal\Models\JournalAnalysis;
+use App\Domain\Journal\Models\JournalClarification;
 use App\Domain\Journal\Models\JournalEntry;
 use App\Domain\Journal\Support\JournalDeletionPreview;
 use App\Domain\Journal\Support\JournalWriteTransaction;
@@ -69,6 +71,22 @@ final class DeleteJournalEntry
             }
         }
 
-        return $entries->pluck('id')->all();
+        $ids = $entries->pluck('id')->all();
+        $this->removeWriting($ids);
+
+        return $ids;
+    }
+
+    private function removeWriting(array $ids): void
+    {
+        // Cascades remove questions, tutor replies, practice sessions and operations.
+        JournalAnalysis::whereIn('entry_id', $ids)->delete();
+        JournalClarification::whereIn('entry_id', $ids)->delete();
+        JournalEntry::onlyTrashed()->whereKey($ids)->toBase()->update([
+            'title' => null,
+            'body' => '',
+            'audio_text_hash' => null,
+            'audio_voice_id' => null,
+        ]);
     }
 }

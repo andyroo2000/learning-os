@@ -45,8 +45,15 @@ final class DeleteJournalEntry
         }
 
         if ($expectedConversationRevision !== null) {
-            $preview = JournalDeletionPreview::forRoot($entry, locking: true);
-            abort_unless($preview['revision'] === $expectedConversationRevision, 409, 'This conversation changed. Review the latest writing before deleting.');
+            $this->checkRevision($entry, $expectedConversationRevision);
+        }
+    }
+
+    private function checkRevision(JournalEntry $entry, string $expectedConversationRevision): void
+    {
+        $preview = JournalDeletionPreview::forRoot($entry, locking: true);
+        if ($preview['revision'] !== $expectedConversationRevision) {
+            throw new JournalVersionConflict('This conversation changed. Review the latest writing before deleting.');
         }
     }
 

@@ -56,7 +56,7 @@ class JournalDeletionPreviewTest extends TestCase
         $this->getJson($childUrl)->assertOk()->assertJsonPath('data.body', '家族と見た。');
         $latest = $this->confirmation($url, 1);
         $this->deleteJson($url, $latest)->assertNoContent();
-        $this->deleteJson($url, $latest)->assertNoContent();
+        $this->deleteJson($url, $before)->assertNoContent();
         $this->getJson($url.'/deletion-preview')->assertNotFound();
     }
 

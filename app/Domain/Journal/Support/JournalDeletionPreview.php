@@ -16,15 +16,16 @@ final class JournalDeletionPreview
             throw new ModelNotFoundException;
         }
 
+        // Delete already holds the owner and root locks before locking dependent rows.
         $children = JournalEntry::where('user_id', $root->user_id)->where('root_entry_id', $root->id)
             ->orderBy('id')->when($locking, fn ($query) => $query->lockForUpdate())->pluck('version', 'id');
         $ids = [$root->id, ...$children->keys()->all()];
         $analyses = JournalAnalysis::whereIn('entry_id', $ids)->orderBy('id')
-            ->when($locking, fn ($query) => $query->lockForUpdate())->get(['id', 'reply_revision', 'pending_reply_id']);
+            ->when($locking, fn ($query) => $query->lockForUpdate())->toBase()->get(['id', 'status', 'reply_revision', 'pending_reply_id']);
         $clarifications = JournalClarification::whereIn('entry_id', $ids)->orderBy('id')
-            ->when($locking, fn ($query) => $query->lockForUpdate())->pluck('revision', 'id');
+            ->when($locking, fn ($query) => $query->lockForUpdate())->toBase()->get(['id', 'status', 'revision']);
         $practice = PracticeSession::whereIn('entry_id', $ids)->orderBy('id')
-            ->when($locking, fn ($query) => $query->lockForUpdate())->get(['id', 'version', 'pending_id']);
+            ->when($locking, fn ($query) => $query->lockForUpdate())->toBase()->get(['id', 'version', 'pending_id']);
 
         // Only revision metadata enters the comparison. Never serialize writing into a confirmation.
         $state = [$root->id, $root->version, $children, $analyses, $clarifications, $practice];

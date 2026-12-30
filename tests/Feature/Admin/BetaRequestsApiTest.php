@@ -5,7 +5,9 @@ namespace Tests\Feature\Admin;
 use App\Domain\Admin\Actions\ApproveBetaRequestAction;
 use App\Domain\Admin\Models\AdminInviteCode;
 use App\Domain\Admin\Models\ConvoLabBetaRequest;
+use App\Domain\Auth\Actions\DeleteCurrentUserAction;
 use App\Domain\Auth\Actions\RegisterConvoLabUserAction;
+use App\Domain\Auth\Actions\SendConvoLabBetaAccessRequestAction;
 use App\Mail\ConvoLabBetaInvitationMail;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -112,6 +114,27 @@ final class BetaRequestsApiTest extends TestCase
         $this->assertNotNull($record->fresh()->inviteCode->used_at);
         $this->postJson($this->approveUrl($record))->assertOk();
         Mail::assertSentCount(1);
+    }
+
+    public function test_deleting_a_learner_allows_a_fresh_request_without_reopening_the_used_invite(): void
+    {
+        $old = $this->requestRecord();
+        $other = $this->requestRecord('other@example.com');
+        $this->asConvoLabAdminBrowser();
+        $first = $this->postJson($this->approveUrl($old))->assertOk()->json('inviteCode');
+        app(RegisterConvoLabUserAction::class)->handle($old->email, 'long-test-password', 'Learner', $first);
+        $learner = User::where('email', $old->email)->sole();
+        app(DeleteCurrentUserAction::class)->handle($learner, 'long-test-password');
+        $this->assertModelMissing($old);
+        $this->assertModelExists($other);
+        $this->assertNotNull(AdminInviteCode::where('code', $first)->sole()->convolab_used_by);
+        app(SendConvoLabBetaAccessRequestAction::class)->execute($old->email, ['Android'], 'New request');
+        $new = ConvoLabBetaRequest::where('email', $old->email)->sole();
+        $this->assertNotSame($old->id, $new->id);
+        $second = $this->postJson($this->approveUrl($new))->assertOk()->json('inviteCode');
+        $this->assertNotSame($first, $second);
+        $this->postJson($this->approveUrl($new))->assertOk();
+        Mail::assertSent(ConvoLabBetaInvitationMail::class, 2);
     }
 
     public function test_list_paginates_and_validates_filters(): void

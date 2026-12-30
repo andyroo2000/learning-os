@@ -7,11 +7,13 @@ use App\Domain\Japanese\Exceptions\WaniKaniApiException;
 use App\Domain\Japanese\Exceptions\WaniKaniSyncInProgressException;
 use App\Domain\Journal\Exceptions\JournalVersionConflict;
 use App\Domain\Sync\Exceptions\StaleSyncFeedCheckpointException;
+use App\Http\Middleware\JournalGenerationAvailable;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -22,6 +24,11 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
+        // Respond consistently before route bindings can reveal whether an entry exists.
+        $middleware->prependToPriorityList(
+            SubstituteBindings::class,
+            JournalGenerationAvailable::class,
+        );
         // Preserve learner writing exactly for anchored feedback.
         $journalRequest = static fn (Request $request): bool => $request->is('api/journal/*', 'api/learn/*');
         $middleware->trimStrings(except: [$journalRequest]);

@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'generation_paused' => env('JOURNAL_GENERATION_PAUSED', false),
+    'invitations_paused' => env('JOURNAL_INVITATIONS_PAUSED', false),
     'model' => env('JOURNAL_MODEL', 'gpt-6.1-sol'),
     'jev_model' => 'jev-1.14.0',
     'jev_endpoint' => 'https://api.typesafe.ai/v1/systemone',

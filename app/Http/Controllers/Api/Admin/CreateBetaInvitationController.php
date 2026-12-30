@@ -13,6 +13,7 @@ final class CreateBetaInvitationController
     public function __invoke(CreateBetaInvitationRequest $request, CreateBetaInvitationAction $create, SendBetaInvitationAction $send): JsonResponse
     {
         $data = $request->validated();
+        abort_if(config('journal.invitations_paused'), 503, 'Journal invitations are paused. Try again later.');
         $record = $create->handle($data['email'], $request->actorConvoLabUserId());
         $sent = $send->handle($record);
 

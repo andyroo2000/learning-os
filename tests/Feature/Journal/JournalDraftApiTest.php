@@ -110,6 +110,22 @@ class JournalDraftApiTest extends TestCase
         $this->assertDatabaseCount('journal_entries', 0);
     }
 
+    public function test_pausing_generation_keeps_drafts_readable_and_writable(): void
+    {
+        config(['journal.generation_paused' => true]);
+        $url = $this->url();
+        $this->postJson($url.'/submit')->assertUnauthorized();
+        $this->signIn();
+        $this->putJson($url, $this->draft(['body' => '書いた']))->assertCreated();
+        foreach (['/submit', '/clarification', '/audio', '/question', '/practice'] as $path) {
+            $this->postJson($url.$path)->assertServiceUnavailable()->assertHeader('Retry-After', '300');
+        }
+        $this->postJson($this->url().'/audio')->assertServiceUnavailable();
+        $this->getJson($url)->assertOk()->assertJsonPath('data.body', '書いた');
+        config(['journal.generation_paused' => false]);
+        $this->postJson($url.'/submit')->assertUnprocessable();
+    }
+
     private function draft(array $overrides = []): array
     {
         return array_replace(['title' => null, 'body' => '', 'entryDate' => '2026-11-12', 'expectedVersion' => 0], $overrides);

@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Domain\Journal\Actions\ProcessJournalAnalysis;
 use App\Domain\Journal\Data\JournalAnalysisAttempt;
+use App\Domain\Journal\Models\JournalAnalysis;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -18,7 +19,7 @@ class AnalyzeJournalEntry implements ShouldBeUnique, ShouldQueue
 
     public int $timeout = 85;
 
-    public int $uniqueFor = 180;
+    public int $uniqueFor = JournalAnalysis::JOB_UNIQUE_SECONDS;
 
     public readonly JournalAnalysisAttempt $attempt;
 

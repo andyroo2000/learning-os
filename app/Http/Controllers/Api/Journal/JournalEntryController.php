@@ -6,6 +6,7 @@ use App\Domain\Journal\Actions\DeleteJournalEntry;
 use App\Domain\Journal\Actions\ListJournalEntries;
 use App\Domain\Journal\Actions\SaveJournalDraft;
 use App\Domain\Journal\Models\JournalEntry;
+use App\Domain\Journal\Support\JournalDeletionPreview;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Journal\DeleteJournalEntryRequest;
 use App\Http\Requests\Journal\ListJournalEntriesRequest;
@@ -28,9 +29,17 @@ class JournalEntryController extends Controller
         ]);
     }
 
+    public function deletionPreview(JournalEntry $entry): JsonResponse
+    {
+        Gate::authorize('delete', $entry);
+
+        return response()->json(['data' => JournalDeletionPreview::forRoot($entry)])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function destroy(DeleteJournalEntryRequest $request, string $entryId, DeleteJournalEntry $delete): Response
     {
-        $delete->handle(AuthenticatedUser::id($request), $entryId, (int) $request->validated('expectedVersion'));
+        $delete->handle(AuthenticatedUser::id($request), $entryId, (int) $request->validated('expectedVersion'), $request->validated('expectedConversationRevision'));
 
         return response()->noContent();
     }

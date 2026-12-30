@@ -28,6 +28,7 @@ return static function (): void {
         Route::get('/', [JournalEntryController::class, 'index']);
         Route::get('{entry}', [JournalEntryController::class, 'show'])->whereUlid('entry');
         Route::put('{entryId}', [JournalEntryController::class, 'save'])->whereUlid('entryId');
+        Route::get('{entry}/deletion-preview', [JournalEntryController::class, 'deletionPreview'])->whereUlid('entry');
         Route::delete('{entryId}', [JournalEntryController::class, 'destroy'])->whereUlid('entryId');
         Route::post('{entryId}/clarification', [JournalClarificationController::class, 'start'])->whereUlid('entryId')->middleware('throttle:10,1,journal-clarify');
         Route::get('{entry}/clarification', [JournalClarificationController::class, 'show'])->whereUlid('entry');

@@ -4,6 +4,7 @@ namespace App\Domain\Journal\Actions;
 
 use App\Domain\Journal\Exceptions\JournalVersionConflict;
 use App\Domain\Journal\Models\JournalEntry;
+use App\Domain\Journal\Support\JournalDeletionPreview;
 use App\Domain\Journal\Support\JournalWriteTransaction;
 use App\Support\Identifiers\CanonicalUlid;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -12,26 +13,40 @@ use Illuminate\Support\Facades\Validator;
 
 final class DeleteJournalEntry
 {
-    public function handle(int $userId, string $id, int $expectedVersion): void
+    public function handle(int $userId, string $id, int $expectedVersion, ?string $expectedConversationRevision = null): void
     {
         $id = CanonicalUlid::normalize($id);
-        Validator::make(compact('id', 'expectedVersion'), [
+        Validator::make(compact('id', 'expectedVersion', 'expectedConversationRevision'), [
+            'expectedConversationRevision' => ['nullable', 'string', 'regex:/\A[0-9a-f]{64}\z/'],
             'id' => ['required', 'ulid'],
             'expectedVersion' => ['integer', 'min:1', 'max:2147483647'],
         ])->validate();
-        $ids = JournalWriteTransaction::run($userId, function () use ($userId, $id, $expectedVersion): array {
+        $ids = JournalWriteTransaction::run($userId, function () use ($userId, $id, $expectedVersion, $expectedConversationRevision): array {
             $entry = JournalEntry::withTrashed()->lockForUpdate()->findOrFail($id);
-            if ($entry->user_id !== $userId || $entry->root_entry_id !== null) {
-                throw new ModelNotFoundException;
-            }
-            if (! $entry->trashed() && $entry->version !== $expectedVersion) {
-                throw new JournalVersionConflict;
-            }
+            $this->checkPreview($entry, $userId, $expectedVersion, $expectedConversationRevision);
 
             return $this->deleteConversation($entry);
         });
         foreach ($ids as $deletedId) {
             abort_unless(Storage::disk('local')->deleteDirectory('journal/'.$deletedId), 503, 'Audio cleanup failed. Please retry deleting this entry.');
+        }
+    }
+
+    private function checkPreview(JournalEntry $entry, int $userId, int $expectedVersion, ?string $expectedConversationRevision): void
+    {
+        if ($entry->user_id !== $userId || $entry->root_entry_id !== null) {
+            throw new ModelNotFoundException;
+        }
+        if ($entry->trashed()) {
+            return;
+        }
+        if ($entry->version !== $expectedVersion) {
+            throw new JournalVersionConflict;
+        }
+
+        if ($expectedConversationRevision !== null) {
+            $preview = JournalDeletionPreview::forRoot($entry, locking: true);
+            abort_unless($preview['revision'] === $expectedConversationRevision, 409, 'This conversation changed. Review the latest writing before deleting.');
         }
     }
 
